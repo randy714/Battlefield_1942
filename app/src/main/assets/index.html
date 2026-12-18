@@ -304,6 +304,18 @@
             <span id="hdr-api-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
             <span id="hdr-api-label">OpenGL</span>
           </div>
+          <select id="hdr-lang-select" aria-label="Language" class="rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-[11px] font-semibold text-slate-200 focus:border-[var(--ui-accent)] focus:outline-none">
+            <option value="id">ID</option>
+            <option value="en">EN</option>
+            <option value="ms">MS</option>
+            <option value="jv">JV</option>
+            <option value="ru">RU</option>
+            <option value="es">ES</option>
+            <option value="pt">PT</option>
+            <option value="ja">JA</option>
+            <option value="zh">ZH</option>
+            <option value="ar">AR</option>
+          </select>
           <span id="live-clock" class="mono text-xs font-semibold text-slate-200">--:--</span>
           <button id="open-profile-btn" class="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-2.5 hover:bg-white/15 transition">
             <span id="hdr-avatar" class="flex h-6 w-6 items-center justify-center rounded-full accent-bg text-[11px] font-bold">🪖</span>
@@ -326,8 +338,8 @@
           <div class="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div class="max-w-2xl space-y-3">
               <div class="flex flex-wrap items-center gap-2 text-xs">
-                <span class="rounded-full bg-emerald-500/20 px-2.5 py-1 font-semibold text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> Siap Dijalankan (Box64)
+                <span id="hero-ready-badge" class="rounded-full bg-rose-500/20 px-2.5 py-1 font-semibold text-rose-300 border border-rose-500/30 flex items-center gap-1.5">
+                  <span id="hero-ready-dot" class="h-1.5 w-1.5 rounded-full bg-rose-400"></span> <span id="hero-ready-text">File Game Belum Ada</span>
                 </span>
                 <span id="hero-mod-badge" class="rounded-full bg-white/10 px-2.5 py-1 font-medium text-slate-200">Mod: Base BF1942</span>
                 <span id="hero-gfx-badge" class="rounded-full bg-white/10 px-2.5 py-1 font-medium text-slate-200">MEDIUM • 960x540</span>
@@ -345,7 +357,7 @@
                   <i data-lucide="folder-check" class="h-4 w-4 accent-text"></i>
                   <span id="home-folder-path" class="mono text-slate-200 truncate max-w-[230px] sm:max-w-[360px]">/storage/emulated/0/Games/BF1942</span>
                 </div>
-                <span id="home-scan-badge" class="rounded-lg bg-emerald-500/15 px-2.5 py-2 font-semibold text-emerald-300 border border-emerald-500/25">6/6 File Valid</span>
+                <span id="home-scan-badge" class="rounded-lg bg-rose-500/15 px-2.5 py-2 font-semibold text-rose-300 border border-rose-500/25">0/6 File Valid</span>
               </div>
             </div>
 
@@ -374,8 +386,8 @@
               <span>Status Folder Game</span>
               <i data-lucide="hard-drive" class="h-4 w-4 accent-text"></i>
             </div>
-            <p id="stat-folder-size" class="mt-2 text-xl font-bold">1.42 GB</p>
-            <p id="stat-folder-sub" class="text-[11px] text-emerald-400 mt-0.5">BF1942.exe v1.61 terdeteksi</p>
+            <p id="stat-folder-size" class="mt-2 text-xl font-bold">0 MB</p>
+            <p id="stat-folder-sub" class="text-[11px] text-rose-400 mt-0.5">File game belum ditemukan</p>
           </div>
           <div class="deck-card p-4">
             <div class="flex items-center justify-between text-slate-400 text-xs">
@@ -733,6 +745,22 @@
             <h3 class="text-base font-bold flex items-center gap-2"><i data-lucide="monitor" class="h-4 w-4 accent-text"></i> Tampilan &amp; Grafik Game</h3>
 
             <label class="block space-y-1.5">
+              <span id="lbl-language" class="text-xs font-semibold text-slate-300">Bahasa Aplikasi (Language)</span>
+              <select id="set-language" class="w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-[var(--ui-accent)] focus:outline-none">
+                <option value="id">🇮🇩 Bahasa Indonesia</option>
+                <option value="en">🇬🇧 English</option>
+                <option value="ms">🇲🇾 Bahasa Melayu</option>
+                <option value="jv">🇮🇩 Basa Jawa</option>
+                <option value="ru">🇷🇺 Русский</option>
+                <option value="es">🇪🇸 Español</option>
+                <option value="pt">🇧🇷 Português</option>
+                <option value="ja">🇯🇵 日本語</option>
+                <option value="zh">🇨🇳 中文 (简体)</option>
+                <option value="ar">🇸🇦 العربية</option>
+              </select>
+            </label>
+
+            <label class="block space-y-1.5">
               <span class="text-xs font-semibold text-slate-300">Resolusi Layar (Display Resolution)</span>
               <select id="set-resolution" class="w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-[var(--ui-accent)] focus:outline-none">
                 <option value="640x480">640 × 480 (Super Ringan — RAM 2GB)</option>
@@ -965,6 +993,7 @@
     };
 
     const INITIAL_STATE = {
+      language: "id",
       uiColor: "#1a9fff",
       btnColor: "#1a9fff",
       btnOpacity: 0.72,
@@ -1013,17 +1042,17 @@
     ];
 
     const EXPECTED_FILES = [
-      { path: "BF1942.exe", label: "Executable Utama (BF1942.exe)", found: true, size: "6.4 MB" },
-      { path: "Mods/bf1942/init.con", label: "Konfigurasi Base Mod", found: true, size: "12 KB" },
-      { path: "Mods/bf1942/Archives/standardMesh.rfa", label: "Arsip Mesh & 3D Model", found: true, size: "184 MB" },
-      { path: "Mods/bf1942/Archives/texture.rfa", label: "Arsip Tekstur", found: true, size: "312 MB" },
-      { path: "Settings/VideoDefault.con", label: "File Konfigurasi Grafik", found: true, size: "2 KB" },
-      { path: "BF1942.ico", label: "Ikon & Metadata Game", found: true, size: "28 KB" }
+      { path: "BF1942.exe", label: "Executable Utama (BF1942.exe)", found: false, size: "MISSING" },
+      { path: "Mods/bf1942/init.con", label: "Konfigurasi Base Mod", found: false, size: "MISSING" },
+      { path: "Mods/bf1942/Archives/standardMesh.rfa", label: "Arsip Mesh & 3D Model", found: false, size: "MISSING" },
+      { path: "Mods/bf1942/Archives/texture.rfa", label: "Arsip Tekstur", found: false, size: "MISSING" },
+      { path: "Settings/VideoDefault.con", label: "File Konfigurasi Grafik", found: false, size: "MISSING" },
+      { path: "BF1942.ico", label: "Ikon & Metadata Game", found: false, size: "MISSING" }
     ];
 
     let state = loadState();
     let scanResults = EXPECTED_FILES.map(f => ({ ...f }));
-    let servers = SAMPLE_SERVERS.map(s => ({ ...s }));
+    let servers = [];
     let editLayoutMode = false;
     let audioCtx = null;
 
@@ -1213,10 +1242,30 @@
     function renderScanChecklist() {
       const container = document.getElementById("scan-checklist");
       const validCount = scanResults.filter(r => r.found).length;
-      document.getElementById("home-scan-badge").textContent = `${validCount}/${scanResults.length} File Valid`;
+      const hasExe = scanResults.some(r => r.path === "BF1942.exe" && r.found);
+      const t = I18N[state.language] || I18N.id;
+
+      document.getElementById("home-scan-badge").textContent = `${validCount}/${scanResults.length} ${t.filesValid}`;
       document.getElementById("home-scan-badge").className = validCount === scanResults.length
         ? "rounded-lg bg-emerald-500/15 px-2.5 py-2 font-semibold text-emerald-300 border border-emerald-500/25"
-        : "rounded-lg bg-amber-500/15 px-2.5 py-2 font-semibold text-amber-200 border border-amber-500/25";
+        : (validCount > 0
+            ? "rounded-lg bg-amber-500/15 px-2.5 py-2 font-semibold text-amber-200 border border-amber-500/25"
+            : "rounded-lg bg-rose-500/15 px-2.5 py-2 font-semibold text-rose-300 border border-rose-500/25");
+
+      const heroBadge = document.getElementById("hero-ready-badge");
+      const heroDot = document.getElementById("hero-ready-dot");
+      const heroText = document.getElementById("hero-ready-text");
+      if (heroBadge && heroDot && heroText) {
+        if (hasExe) {
+          heroBadge.className = "rounded-full bg-emerald-500/20 px-2.5 py-1 font-semibold text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5";
+          heroDot.className = "h-1.5 w-1.5 rounded-full bg-emerald-400";
+          heroText.textContent = t.readyStatus;
+        } else {
+          heroBadge.className = "rounded-full bg-rose-500/20 px-2.5 py-1 font-semibold text-rose-300 border border-rose-500/30 flex items-center gap-1.5";
+          heroDot.className = "h-1.5 w-1.5 rounded-full bg-rose-400";
+          heroText.textContent = t.missingStatus;
+        }
+      }
 
       container.innerHTML = scanResults.map(item => `
         <div class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${item.found ? "border-emerald-500/25 bg-emerald-500/10" : "border-rose-500/25 bg-rose-500/10"}">
@@ -1451,6 +1500,8 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
             state.buttons = state.buttons.filter(x => x.id !== db.dataset.delBtn);
             saveState();
             renderTouchControls();
+    applyLanguage();
+    runInitialNativeScan();
             showToast("Tombol custom dihapus.");
           });
         });
@@ -1591,10 +1642,22 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
         </div>
         <div class="flex justify-end gap-2">
           <button id="m-close-launch" class="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/20">Tutup</button>
+          <button id="m-open-engine" class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500">Buka Mesin Winlator</button>
           <button id="m-open-sim" class="rounded-lg accent-bg px-4 py-2 text-xs font-bold text-white hover:brightness-110">Buka Overlay Touch</button>
         </div>
       `);
       document.getElementById("m-close-launch").onclick = closeModal;
+      document.getElementById("m-open-engine").onclick = () => {
+        if (window.AndroidBridge && typeof window.AndroidBridge.openWinlatorEngine === "function") {
+          const [w, h] = (state.resolution || "854x480").split("x").map(n => parseInt(n, 10) || 854);
+          if (typeof window.AndroidBridge.applyLowEndPreset === "function") {
+            window.AndroidBridge.applyLowEndPreset(state.gameFolder, w, h, state.graphics, state.api);
+          }
+          window.AndroidBridge.openWinlatorEngine(state.gameFolder);
+        } else {
+          showToast("Buka dari APK Android untuk menjalankan mesin Winlator.");
+        }
+      };
       document.getElementById("m-open-sim").onclick = () => {
         closeModal();
         switchTab("controls");
@@ -1767,7 +1830,22 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
     document.querySelectorAll(".nav-tab").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
     document.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.goto)));
     document.getElementById("open-profile-btn").addEventListener("click", () => switchTab("settings"));
-    document.getElementById("btn-launch-game").addEventListener("click", () => openLaunchModal());
+    document.getElementById("btn-launch-game").addEventListener("click", () => {
+      const hasExe = scanResults.some(r => r.path === "BF1942.exe" && r.found);
+      const t = I18N[state.language] || I18N.id;
+      if (!hasExe) {
+        showToast(t.missingExeToast);
+      }
+      if (window.AndroidBridge && typeof window.AndroidBridge.openWinlatorEngine === "function") {
+        const [w, h] = (state.resolution || "854x480").split("x").map(n => parseInt(n, 10) || 854);
+        if (typeof window.AndroidBridge.applyLowEndPreset === "function") {
+          window.AndroidBridge.applyLowEndPreset(state.gameFolder, w, h, state.graphics, state.api);
+        }
+        window.AndroidBridge.openWinlatorEngine(state.gameFolder);
+      } else {
+        openLaunchModal();
+      }
+    });
 
     // Folder scanner events
     const realFolderInput = document.getElementById("real-folder-input");
@@ -1778,9 +1856,25 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
       realFolderInput.click();
     });
     document.getElementById("btn-rescan-folder").addEventListener("click", () => {
-      scanResults = EXPECTED_FILES.map(f => ({ ...f, found: true }));
+      if (window.AndroidBridge && typeof window.AndroidBridge.scanGameFolder === "function") {
+        try {
+          const nativeRes = JSON.parse(window.AndroidBridge.scanGameFolder(state.gameFolder));
+          scanResults = EXPECTED_FILES.map(req => {
+            const m = nativeRes.find(x => x.path === req.path);
+            return m ? { ...req, found: !!m.found, size: m.size || (m.found ? "OK" : "MISSING") } : req;
+          });
+          const okCount = scanResults.filter(r => r.found).length;
+          renderScanChecklist();
+          showToast(`Scan asli selesai: ${okCount}/${scanResults.length} file ditemukan.`);
+          return;
+        } catch (e) {}
+      }
+      scanResults = EXPECTED_FILES.map(f => ({ ...f, found: false, size: "MISSING" }));
+      document.getElementById("stat-folder-size").textContent = "0 MB";
+      document.getElementById("stat-folder-sub").textContent = "File game belum ditemukan";
+      document.getElementById("stat-folder-sub").className = "text-[11px] text-rose-400 mt-0.5";
       renderScanChecklist();
-      showToast("Folder game dipindai ulang: semua file inti valid.");
+      showToast("BF1942.exe belum ditemukan. Klik Pilih Folder Asli untuk memilih folder game Anda.");
     });
     document.getElementById("btn-save-quick-path").addEventListener("click", () => {
       state.gameFolder = document.getElementById("quick-folder-input").value.trim() || state.gameFolder;
@@ -1933,9 +2027,15 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
 
     // Servers
     document.getElementById("btn-scan-lan").addEventListener("click", () => {
-      servers.forEach(s => { s.ping = Math.max(2, s.ping + Math.floor(Math.random() * 5 - 2)); });
+      if (window.AndroidBridge && typeof window.AndroidBridge.scanLanServersAsync === "function") {
+        showToast("Memindai server lokal (UDP 23000)...");
+        window.AndroidBridge.scanLanServersAsync();
+        return;
+      }
+      servers = SAMPLE_SERVERS.map(s => ({ ...s, ping: Math.max(2, s.ping + Math.floor(Math.random() * 5 - 2)) }));
       renderServers();
-      showToast("Pemindaian UDP LAN selesai: 4 server ditemukan.");
+      renderHomeAndSettings();
+      showToast("Preview browser: menampilkan contoh server LAN.");
     });
     document.getElementById("server-search").addEventListener("input", renderServers);
     document.getElementById("server-mode-filter").addEventListener("change", renderServers);
@@ -1969,6 +2069,159 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
     document.getElementById("modal-backdrop").addEventListener("click", e => {
       if (e.target.id === "modal-backdrop") closeModal();
     });
+
+
+    /* ========= MULTI-LANGUAGE (i18n) ========= */
+    const I18N = {
+      id: {
+        nav: { home: "Beranda", servers: "Server Lokal", controls: "Touch & Kontrol", mods: "Mod", engine: "Engine Box64", settings: "Setelan" },
+        play: "MAIN SEKARANG", scan: "Scan Folder", testTouch: "Test Touch",
+        readyStatus: "Siap Dijalankan (Box64)", missingStatus: "File Game Belum Ada",
+        filesValid: "File Valid", langLabel: "Bahasa Aplikasi (Language)",
+        missingExeToast: "File BF1942.exe belum ditemukan di folder Anda! Pilih folder game dulu.",
+        folderMissingSub: "File game belum ditemukan",
+        hintA: "Pilih / Main", hintX: "Scan Folder", hintY: "Control Layout", hintM: "Engine Box64"
+      },
+      en: {
+        nav: { home: "Home", servers: "Local Servers", controls: "Touch & Controls", mods: "Mods", engine: "Box64 Engine", settings: "Settings" },
+        play: "PLAY NOW", scan: "Scan Folder", testTouch: "Test Touch",
+        readyStatus: "Ready to Launch (Box64)", missingStatus: "Game Files Missing",
+        filesValid: "Files Valid", langLabel: "App Language",
+        missingExeToast: "BF1942.exe not found yet! Please select your game folder first.",
+        folderMissingSub: "Game files not found",
+        hintA: "Select / Play", hintX: "Scan Folder", hintY: "Control Layout", hintM: "Box64 Engine"
+      },
+      ms: {
+        nav: { home: "Utama", servers: "Pelayan Tempatan", controls: "Sentuh & Kawalan", mods: "Mod", engine: "Enjin Box64", settings: "Tetapan" },
+        play: "MAIN SEKARANG", scan: "Imbas Folder", testTouch: "Uji Sentuh",
+        readyStatus: "Sedia Dimainkan (Box64)", missingStatus: "Fail Permainan Tiada",
+        filesValid: "Fail Sah", langLabel: "Bahasa Aplikasi",
+        missingExeToast: "BF1942.exe belum ditemui! Sila pilih folder permainan dahulu.",
+        folderMissingSub: "Fail permainan belum ditemui",
+        hintA: "Pilih / Main", hintX: "Imbas Folder", hintY: "Susunan Kawalan", hintM: "Enjin Box64"
+      },
+      jv: {
+        nav: { home: "Ngarep", servers: "Server Lokal", controls: "Kontrol Sentuh", mods: "Mod", engine: "Mesin Box64", settings: "Setelan" },
+        play: "MAIN SAIKI", scan: "Pindai Folder", testTouch: "Tes Sentuh",
+        readyStatus: "Siap Dimainke (Box64)", missingStatus: "File Game Durung Ana",
+        filesValid: "File Valid", langLabel: "Basa Aplikasi",
+        missingExeToast: "BF1942.exe durung ketemu! Pilih folder game dhisik.",
+        folderMissingSub: "File game durung ketemu",
+        hintA: "Pilih / Main", hintX: "Pindai Folder", hintY: "Tata Letak", hintM: "Mesin Box64"
+      },
+      ru: {
+        nav: { home: "Главная", servers: "LAN Серверы", controls: "Управление", mods: "Моды", engine: "Движок Box64", settings: "Настройки" },
+        play: "ИГРАТЬ", scan: "Сканировать", testTouch: "Тест касаний",
+        readyStatus: "Готово к запуску (Box64)", missingStatus: "Файлы игры не найдены",
+        filesValid: "Файлов найдено", langLabel: "Язык приложения",
+        missingExeToast: "BF1942.exe не найден! Сначала выберите папку с игрой.",
+        folderMissingSub: "Файлы игры не найдены",
+        hintA: "Выбрать / Играть", hintX: "Сканировать", hintY: "Управление", hintM: "Box64"
+      },
+      es: {
+        nav: { home: "Inicio", servers: "Servidores LAN", controls: "Controles", mods: "Mods", engine: "Motor Box64", settings: "Ajustes" },
+        play: "JUGAR AHORA", scan: "Escanear", testTouch: "Probar táctil",
+        readyStatus: "Listo para jugar (Box64)", missingStatus: "Faltan archivos",
+        filesValid: "Archivos válidos", langLabel: "Idioma de la app",
+        missingExeToast: "¡BF1942.exe no encontrado! Selecciona tu carpeta de juego primero.",
+        folderMissingSub: "Archivos de juego no encontrados",
+        hintA: "Seleccionar", hintX: "Escanear", hintY: "Controles", hintM: "Box64"
+      },
+      pt: {
+        nav: { home: "Início", servers: "Servidores LAN", controls: "Controles", mods: "Mods", engine: "Motor Box64", settings: "Ajustes" },
+        play: "JOGAR AGORA", scan: "Escanear", testTouch: "Testar toque",
+        readyStatus: "Pronto para jogar (Box64)", missingStatus: "Arquivos ausentes",
+        filesValid: "Arquivos válidos", langLabel: "Idioma do aplicativo",
+        missingExeToast: "BF1942.exe não encontrado! Selecione a pasta do jogo primeiro.",
+        folderMissingSub: "Arquivos do jogo não encontrados",
+        hintA: "Selecionar", hintX: "Escanear", hintY: "Controles", hintM: "Box64"
+      },
+      ja: {
+        nav: { home: "ホーム", servers: "ローカルサーバー", controls: "タッチ操作", mods: "MOD", engine: "Box64エンジン", settings: "設定" },
+        play: "今すぐプレイ", scan: "フォルダ検索", testTouch: "操作テスト",
+        readyStatus: "起動準備完了 (Box64)", missingStatus: "ゲームファイルなし",
+        filesValid: "ファイル有効", langLabel: "アプリ言語",
+        missingExeToast: "BF1942.exeが見つかりません。先にゲームフォルダを選択してください。",
+        folderMissingSub: "ゲームファイルが見つかりません",
+        hintA: "決定 / 起動", hintX: "検索", hintY: "操作設定", hintM: "Box64"
+      },
+      zh: {
+        nav: { home: "主页", servers: "局域网服务器", controls: "触控设置", mods: "模组", engine: "Box64 引擎", settings: "设置" },
+        play: "立即游玩", scan: "扫描文件夹", testTouch: "测试触控",
+        readyStatus: "可以启动 (Box64)", missingStatus: "缺少游戏文件",
+        filesValid: "文件有效", langLabel: "应用语言",
+        missingExeToast: "未找到 BF1942.exe！请先选择您的游戏文件夹。",
+        folderMissingSub: "未找到游戏文件",
+        hintA: "选择 / 启动", hintX: "扫描", hintY: "键位布局", hintM: "Box64"
+      },
+      ar: {
+        nav: { home: "الرئيسية", servers: "الخوادم المحلية", controls: "التحكم باللمس", mods: "المودات", engine: "محرك Box64", settings: "الإعدادات" },
+        play: "العب الآن", scan: "فحص المجلد", testTouch: "اختبار اللمس",
+        readyStatus: "جاهز للتشغيل (Box64)", missingStatus: "ملفات اللعبة مفقودة",
+        filesValid: "ملفات صالحة", langLabel: "لغة التطبيق",
+        missingExeToast: "لم يتم العثور على BF1942.exe! اختر مجلد اللعبة أولاً.",
+        folderMissingSub: "ملفات اللعبة غير موجودة",
+        hintA: "اختيار / لعب", hintX: "فحص", hintY: "التحكم", hintM: "Box64"
+      }
+    };
+
+    function applyLanguage() {
+      const lang = state.language || "id";
+      const t = I18N[lang] || I18N.id;
+      document.documentElement.lang = lang;
+      document.documentElement.dir = (lang === "ar") ? "rtl" : "ltr";
+
+      const hdrSel = document.getElementById("hdr-lang-select");
+      const setSel = document.getElementById("set-language");
+      if (hdrSel) hdrSel.value = lang;
+      if (setSel) setSel.value = lang;
+
+      const lblLang = document.getElementById("lbl-language");
+      if (lblLang) lblLang.textContent = t.langLabel;
+
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        const span = btn.querySelector("span");
+        if (span && t.nav[btn.dataset.tab]) span.textContent = t.nav[btn.dataset.tab];
+      });
+
+      const playSpan = document.querySelector("#btn-launch-game span");
+      if (playSpan) playSpan.textContent = t.play;
+
+      const homeScan = document.getElementById("btn-home-scan");
+      if (homeScan) homeScan.innerHTML = `<i data-lucide="folder-search" class="h-4 w-4"></i> ${t.scan}`;
+
+      const sub = document.getElementById("stat-folder-sub");
+      const hasExe = scanResults.some(r => r.path === "BF1942.exe" && r.found);
+      if (sub && !hasExe) sub.textContent = t.folderMissingSub;
+
+      renderScanChecklist();
+      if (window.lucide && window.lucide.createIcons) lucide.createIcons();
+    }
+
+    function runInitialNativeScan() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.scanGameFolder === "function") {
+        try {
+          const nativeRes = JSON.parse(window.AndroidBridge.scanGameFolder(state.gameFolder));
+          scanResults = EXPECTED_FILES.map(req => {
+            const m = nativeRes.find(x => x.path === req.path);
+            return m ? { ...req, found: !!m.found, size: m.size || (m.found ? "OK" : "MISSING") } : req;
+          });
+          const okCount = scanResults.filter(r => r.found).length;
+          const sub = document.getElementById("stat-folder-sub");
+          if (okCount > 0) {
+            document.getElementById("stat-folder-size").textContent = `${okCount}/6 OK`;
+            sub.textContent = `${okCount} file terverifikasi`;
+            sub.className = "text-[11px] text-emerald-400 mt-0.5";
+          }
+        } catch (e) {}
+      }
+      renderScanChecklist();
+    }
+
+    // Language selectors
+    const setLang = v => { state.language = v; saveState(); applyLanguage(); showToast(`Bahasa: ${v.toUpperCase()}`); };
+    document.getElementById("hdr-lang-select").addEventListener("change", e => setLang(e.target.value));
+    document.getElementById("set-language").addEventListener("change", e => setLang(e.target.value));
 
     /* ========= INIT ========= */
     updateClock();
