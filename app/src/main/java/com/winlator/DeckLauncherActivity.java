@@ -42,9 +42,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public class DeckLauncherActivity extends AppCompatActivity {
     private static final int REQ_STORAGE = 1001;
     private static final int REQ_MANAGE_STORAGE = 1002;
-    private static final String DEFAULT_GAME_FOLDER_NAME = "BF1942";
+    private static final String DEFAULT_GAME_FOLDER_NAME = "Games/BF1942";
     private static final String PREFS_NAME = "bf1942_launcher_prefs";
     private static final String KEY_ASKED_ALL_FILES = "asked_all_files";
+    private static final String KEY_SAVED_GAME_FOLDER = "saved_game_folder";
 
     private WebView webView;
     private boolean extractionStarted = false;
@@ -65,7 +66,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setDatabaseEnabled(true);
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -160,11 +161,27 @@ public class DeckLauncherActivity extends AppCompatActivity {
         }
     }
 
+    private void saveGameFolderPreference(String folderPath) {
+        if (folderPath == null || folderPath.trim().isEmpty()) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        prefs.edit().putString(KEY_SAVED_GAME_FOLDER, folderPath.trim()).apply();
+    }
+
     private File getLauncherGameFolder() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String savedPath = prefs.getString(KEY_SAVED_GAME_FOLDER, null);
+        if (savedPath != null && !savedPath.trim().isEmpty()) {
+            File savedDir = new File(savedPath.trim());
+            if (savedDir.exists() || savedDir.mkdirs()) {
+                return savedDir;
+            }
+        }
+
         if (hasFullStoragePermission()) {
             File extRoot = Environment.getExternalStorageDirectory();
             File gameDir = new File(extRoot, DEFAULT_GAME_FOLDER_NAME);
             if (gameDir.exists() || gameDir.mkdirs()) {
+                saveGameFolderPreference(gameDir.getAbsolutePath());
                 return gameDir;
             }
         }
@@ -210,14 +227,14 @@ public class DeckLauncherActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 tryInstallRootFS();
-                notifyUI("onSetupProgress", 92, "Menyiapkan Container #1 Battlefield 1942...");
+                notifyUI("onSetupProgress", 92, "Preparing Container #1 Battlefield 1942...");
 
                 tryCreateContainer1ByReflection();
                 applyMasterServerPatch();
                 ensureDriveMappingToGameFolder();
-                notifyUI("onSetupProgress", 100, "Container #1 siap! Folder: " + gameDir.getAbsolutePath());
+                notifyUI("onSetupProgress", 100, "Container #1 ready! Folder: " + gameDir.getAbsolutePath());
             } catch (Throwable e) {
-                notifyUI("onSetupProgress", 0, "Setup gagal: " + e.getMessage());
+                notifyUI("onSetupProgress", 0, "Setup failed: " + e.getMessage());
             }
         }).start();
     }
@@ -226,14 +243,14 @@ public class DeckLauncherActivity extends AppCompatActivity {
         try {
             RootFS rootFS = RootFS.find(this);
             if (rootFS.isValid() && rootFS.getVersion() >= RootFSInstaller.LATEST_VERSION) {
-                notifyUI("onSetupProgress", 90, "RootFS Linux sudah siap!");
+                notifyUI("onSetupProgress", 90, "Linux RootFS is ready!");
                 return;
             }
 
             File rootDir = rootFS.getRootDir();
             if (!rootDir.exists()) rootDir.mkdirs();
 
-            notifyUI("onSetupProgress", 10, "Mengekstrak rootfs.tzst...");
+            notifyUI("onSetupProgress", 10, "Extracting rootfs.tzst...");
             final long contentLength = TarCompressorUtils.getContentLength(TarCompressorUtils.Type.ZSTD, this, RootFSInstaller.FILENAME, rootDir);
             final AtomicLong totalSizeRef = new AtomicLong();
 
@@ -249,7 +266,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
                             ? (int) (((float) totalSize / contentLength) * 80) + 10
                             : 50;
                         if (progress > 90) progress = 90;
-                        notifyUI("onSetupProgress", progress, "Mengekstrak Linux: " + progress + "%");
+                        notifyUI("onSetupProgress", progress, "Extracting Linux: " + progress + "%");
                     }
                     return file;
                 }
@@ -257,12 +274,12 @@ public class DeckLauncherActivity extends AppCompatActivity {
 
             if (success) {
                 rootFS.createRFSVersionFile(RootFSInstaller.LATEST_VERSION);
-                notifyUI("onSetupProgress", 90, "Ekstraksi Linux selesai!");
+                notifyUI("onSetupProgress", 90, "Linux extraction complete!");
             } else {
-                notifyUI("onSetupProgress", 0, "GAGAL: rootfs.tzst tidak ditemukan atau rusak.");
+                notifyUI("onSetupProgress", 0, "FAILED: rootfs.tzst not found or corrupted.");
             }
         } catch (Throwable e) {
-            notifyUI("onSetupProgress", 0, "Error ekstrak Linux: " + e.getMessage());
+            notifyUI("onSetupProgress", 0, "Linux extraction error: " + e.getMessage());
         }
     }
 
@@ -401,7 +418,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
         String safe = message.replace("'", "\\'");
         int stepNum = percent >= 95 ? 3 : (percent >= 85 ? 2 : 1);
         boolean done = percent >= 100;
-        String detail = done ? "Semua komponen terpasang." : (percent >= 92 ? "Menyiapkan Container #1..." : "Mengekstrak RootFS & Wine...");
+        String detail = done ? "All components installed." : (percent >= 92 ? "Preparing Container #1..." : "Extracting RootFS & Wine...");
         runOnUiThread(() -> webView.evaluateJavascript(
             "if (window." + fn + ") window." + fn + "(" + percent + ", '" + safe + "', '" + detail + "', " + stepNum + ", " + done + ");",
             null
@@ -429,9 +446,13 @@ public class DeckLauncherActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String scanGameFolder(String folderPath) {
-            File root = (folderPath == null || folderPath.trim().isEmpty())
-                ? getLauncherGameFolder()
-                : new File(folderPath);
+            File root;
+            if (folderPath == null || folderPath.trim().isEmpty()) {
+                root = getLauncherGameFolder();
+            } else {
+                root = new File(folderPath.trim());
+                saveGameFolderPreference(root.getAbsolutePath());
+            }
             if (!root.canWrite()) {
                 root = getLauncherGameFolder();
             }
@@ -462,9 +483,13 @@ public class DeckLauncherActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean applyLowEndPreset(String folderPath, int width, int height, String quality, String api) {
             try {
-                File root = (folderPath == null || folderPath.trim().isEmpty())
-                    ? getLauncherGameFolder()
-                    : new File(folderPath);
+                File root;
+                if (folderPath == null || folderPath.trim().isEmpty()) {
+                    root = getLauncherGameFolder();
+                } else {
+                    root = new File(folderPath.trim());
+                    saveGameFolderPreference(root.getAbsolutePath());
+                }
                 if (!root.exists() && !root.mkdirs()) {
                     root = getLauncherGameFolder();
                 }
@@ -512,7 +537,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(
                     DeckLauncherActivity.this,
-                    "Gagal menulis VideoDefault.con: " + e.getMessage(),
+                    "Failed to write VideoDefault.con: " + e.getMessage(),
                     Toast.LENGTH_LONG
                 ).show());
                 return false;
@@ -564,9 +589,13 @@ public class DeckLauncherActivity extends AppCompatActivity {
                     applyMasterServerPatch();
                     ensureDriveMappingToGameFolder();
 
-                    File targetDir = (gameFolder == null || gameFolder.trim().isEmpty())
-                        ? getLauncherGameFolder()
-                        : new File(gameFolder);
+                    File targetDir;
+                    if (gameFolder == null || gameFolder.trim().isEmpty()) {
+                        targetDir = getLauncherGameFolder();
+                    } else {
+                        targetDir = new File(gameFolder.trim());
+                        saveGameFolderPreference(targetDir.getAbsolutePath());
+                    }
                     if (!targetDir.exists()) {
                         targetDir = getLauncherGameFolder();
                     }
@@ -576,42 +605,21 @@ public class DeckLauncherActivity extends AppCompatActivity {
                     if (!exeFile.exists()) {
                         Toast.makeText(
                             DeckLauncherActivity.this,
-                            "Salin file BF1942.exe ke folder: " + targetDir.getAbsolutePath(),
+                            "Copy BF1942.exe into folder: " + targetDir.getAbsolutePath(),
                             Toast.LENGTH_LONG
                         ).show();
                         return;
                     }
 
-                    String driveD = getDriveDRootPath();
-                    String absPath = targetDir.getAbsolutePath();
-                    String wineDir = absPath.startsWith(driveD)
-                        ? "D:" + absPath.substring(driveD.length()).replace("/", "\\\\")
-                        : "D:\\\\BF1942";
-
-                    File desktopDir = new File(getFilesDir(), "imagefs/home/xuser-1/Desktop");
-                    if (!desktopDir.exists()) desktopDir.mkdirs();
-
-                    File shortcut = new File(desktopDir, "Battlefield 1942.desktop");
-                    String content = "[Desktop Entry]\n"
-                        + "Name=Battlefield 1942\n"
-                        + "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"" + wineDir + "\\\\BF1942.exe\" +restart 1\n"
-                        + "Type=Application\n"
-                        + "StartupNotify=true\n"
-                        + "Path=" + wineDir + "\n"
-                        + "forceFullscreen=true\n";
-                    try (FileOutputStream fos = new FileOutputStream(shortcut)) {
-                        fos.write(content.getBytes(StandardCharsets.UTF_8));
-                    } catch (Exception ignored) {}
-
+                    // Test mode: launch Container #1 directly without shortcut_path
                     Intent intent = new Intent(DeckLauncherActivity.this, XServerDisplayActivity.class);
                     intent.putExtra("container_id", 1);
-                    intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
-                    Toast.makeText(DeckLauncherActivity.this, "Meluncurkan Battlefield 1942 Fullscreen...", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(DeckLauncherActivity.this, "Launching Container #1 (no shortcut_path test)...", Toast.LENGTH_SHORT).show();
                     startActivity(intent);
                 } catch (Exception e) {
                     Toast.makeText(
                         DeckLauncherActivity.this,
-                        "Gagal membuka engine game: " + e.getMessage(),
+                        "Failed to open game engine: " + e.getMessage(),
                         Toast.LENGTH_LONG
                     ).show();
                 }
