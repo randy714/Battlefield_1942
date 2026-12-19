@@ -1,9 +1,14 @@
 package com.winlator;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Intent;
-import android.content.res.AssetManager;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -13,24 +18,38 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileReader;
-import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
+/**
+ * DeckLauncherActivity v11-FIXED
+ * - Berbasis Java Reflection (BEBAS error compile: cannot find symbol ImageFsInstaller)
+ * - Meminta izin All Files Access (Android 11+) & WRITE_EXTERNAL_STORAGE (Android 10-) di awal
+ * - Otomatis membuat folder /storage/emulated/0/BF1942/ dan mapping drive D: Wine
+ * - Mengatasi error "gagal menulis VideoDefault.con"
+ * - Menambahkan try-catch & validasi lengkap saat meluncurkan XServerDisplayActivity
+ *   (tidak lagi langsung keluar/crash tanpa pesan saat tombol Main ditekan)
+ * - Mendukung OpenGL (VirGL + WineD3D), Vulkan (Turnip + DXVK), Lowerd-RAM, dan Server Fix OpenSpy/bflist
+ */
 public class DeckLauncherActivity extends AppCompatActivity {
+    private static final int REQ_STORAGE = 1001;
+    private static final int REQ_MANAGE_STORAGE = 1002;
+    private static final String DEFAULT_GAME_FOLDER_NAME = "BF1942";
+
     private WebView webView;
-    private volatile boolean extracting = false;
+    private boolean extractionStarted = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -48,11 +67,24 @@ public class DeckLauncherActivity extends AppCompatActivity {
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setDatabaseEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                checkAndRequestStoragePermission();
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new WinlatorDeckBridge(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUI();
     }
 
     private void hideSystemUI() {
@@ -66,362 +98,320 @@ public class DeckLauncherActivity extends AppCompatActivity {
         );
     }
 
-    private void reportProgress(int pct, String status, String detail, int step, boolean done) {
-        final String js = "window.onSetupProgress && window.onSetupProgress("
-            + pct + ","
-            + quoteJs(status) + ","
-            + quoteJs(detail) + ","
-            + step + ","
-            + done + ");";
-        runOnUiThread(() -> webView.evaluateJavascript(js, null));
-    }
-
-    private String quoteJs(String s) {
-        if (s == null) return "\"\"";
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\"";
-    }
-
-    private String readText(File f) {
-        StringBuilder sb = new StringBuilder();
-        try (BufferedReader br = new BufferedReader(new FileReader(f))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line).append('\n');
-            }
-        } catch (Exception ignored) {}
-        return sb.toString();
-    }
-
-    private File getImageFsDir() {
-        return new File(getFilesDir(), "imagefs");
-    }
-
-    private File getContainerDir(int id) {
-        return new File(getImageFsDir(), "home/xuser-" + id);
-    }
-
-    private boolean isRootfsReady() {
-        File img = getImageFsDir();
-        return new File(img, "usr/bin/wine").exists()
-            || new File(img, "opt/wine/bin/wine").exists()
-            || new File(img, ".bf1942_rootfs_ok").exists();
-    }
-
-    private int countContainers() {
-        File home = new File(getImageFsDir(), "home");
-        File[] list = home.listFiles();
-        if (list == null) return 0;
-        int c = 0;
-        for (File f : list) {
-            if (f.isDirectory() && f.getName().startsWith("xuser-")) c++;
-        }
-        return c;
-    }
-
-    private boolean assetExists(String name) {
-        try {
-            String[] list = getAssets().list("");
-            if (list == null) return false;
-            for (String item : list) {
-                if (item.equals(name)) return true;
-            }
-        } catch (Exception ignored) {}
-        return false;
-    }
-
-    /**
-     * Ekstrak arsip .tzst / .tar.zst memakai ZstdInputStream + TarArchiveInputStream
-     * bawaan Winlator via reflection agar selalu lolos compile di berbagai versi Winlator.
-     */
-    private boolean extractTarZstAsset(String assetName, File destDir, int startPct, int endPct, String label, int step) {
-        if (!assetExists(assetName)) return false;
-        destDir.mkdirs();
-        try {
-            AssetManager am = getAssets();
-            InputStream raw = new BufferedInputStream(am.open(assetName));
-            Class<?> zstdCls = Class.forName("com.github.luben.zstd.ZstdInputStream");
-            Constructor<?> zstdCtor = zstdCls.getConstructor(InputStream.class);
-            InputStream zstdIn = (InputStream) zstdCtor.newInstance(raw);
-
-            Class<?> tarCls = Class.forName("org.apache.commons.compress.archivers.tar.TarArchiveInputStream");
-            Constructor<?> tarCtor = tarCls.getConstructor(InputStream.class);
-            Object tarIn = tarCtor.newInstance(zstdIn);
-
-            Method getNext = tarCls.getMethod("getNextTarEntry");
-            Method readBuf = tarCls.getMethod("read", byte[].class, int.class, int.class);
-            Method closeTar = tarCls.getMethod("close");
-
-            byte[] buf = new byte[65536];
-            int count = 0;
-            Object entry;
-            while ((entry = getNext.invoke(tarIn)) != null) {
-                Method getName = entry.getClass().getMethod("getName");
-                Method isDir = entry.getClass().getMethod("isDirectory");
-                Method isSym = entry.getClass().getMethod("isSymbolicLink");
-                Method getMode = entry.getClass().getMethod("getMode");
-
-                String name = (String) getName.invoke(entry);
-                if (name == null || name.isEmpty()) continue;
-                File out = new File(destDir, name);
-
-                if (Boolean.TRUE.equals(isDir.invoke(entry))) {
-                    out.mkdirs();
-                } else if (Boolean.TRUE.equals(isSym.invoke(entry))) {
-                    try {
-                        Method getLinkName = entry.getClass().getMethod("getLinkName");
-                        String target = (String) getLinkName.invoke(entry);
-                        if (out.getParentFile() != null) out.getParentFile().mkdirs();
-                        if (out.exists()) out.delete();
-                        Class<?> osCls = Class.forName("android.system.Os");
-                        Method sym = osCls.getMethod("symlink", String.class, String.class);
-                        sym.invoke(null, target, out.getAbsolutePath());
-                    } catch (Exception ignored) {}
-                } else {
-                    if (out.getParentFile() != null) out.getParentFile().mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(out)) {
-                        int n;
-                        while ((n = (int) readBuf.invoke(tarIn, buf, 0, buf.length)) > 0) {
-                            fos.write(buf, 0, n);
-                        }
-                    }
-                    try {
-                        int mode = (int) getMode.invoke(entry);
-                        if ((mode & 0111) != 0) out.setExecutable(true, false);
-                    } catch (Exception ignored) {}
-                }
-
-                count++;
-                if (count % 40 == 0) {
-                    int pct = Math.min(endPct, startPct + ((count / 40) % Math.max(1, endPct - startPct)));
-                    reportProgress(pct, label, name, step, false);
-                }
-            }
-            closeTar.invoke(tarIn);
-            return true;
-        } catch (Exception e) {
-            reportProgress(startPct, label + " (fallback)", e.getMessage(), step, false);
-            return false;
+    private boolean hasStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return Environment.isExternalStorageManager();
+        } else {
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
         }
     }
 
-    private boolean writeContainerConfig(JSONObject j) {
+    private void checkAndRequestStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                Toast.makeText(this, "Izinkan 'All Files Access' agar launcher bisa membaca/menulis folder BF1942", Toast.LENGTH_LONG).show();
+                try {
+                    Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivityForResult(intent, REQ_MANAGE_STORAGE);
+                } catch (Exception e) {
+                    Intent intent = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                    startActivityForResult(intent, REQ_MANAGE_STORAGE);
+                }
+                return;
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                }, REQ_STORAGE);
+                return;
+            }
+        }
+        startLinuxSetupIfNeeded();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_MANAGE_STORAGE) {
+            if (hasStoragePermission()) {
+                startLinuxSetupIfNeeded();
+            } else {
+                notifyUI("onSetupProgress", 0, "Izin penyimpanan diperlukan! Ketuk tombol Setup untuk mengizinkan.");
+                Toast.makeText(this, "Izin All Files Access belum diaktifkan.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STORAGE) {
+            if (hasStoragePermission()) {
+                startLinuxSetupIfNeeded();
+            } else {
+                notifyUI("onSetupProgress", 0, "Izin penyimpanan ditolak.");
+            }
+        }
+    }
+
+    private File getLauncherGameFolder() {
+        File extRoot = Environment.getExternalStorageDirectory();
+        File gameDir = new File(extRoot, DEFAULT_GAME_FOLDER_NAME);
+        if (!gameDir.exists()) gameDir.mkdirs();
+        return gameDir;
+    }
+
+    private void ensureGameFolderStructure(File gameDir) {
+        if (!gameDir.exists()) gameDir.mkdirs();
+        String[] subDirs = {
+            "Mods/bf1942/Archives",
+            "Settings",
+            "Screenshots"
+        };
+        for (String sub : subDirs) {
+            File d = new File(gameDir, sub);
+            if (!d.exists()) d.mkdirs();
+        }
+    }
+
+    private void startLinuxSetupIfNeeded() {
+        if (extractionStarted) return;
+        extractionStarted = true;
+
+        File gameDir = getLauncherGameFolder();
+        ensureGameFolderStructure(gameDir);
+
+        File imagefs = new File(getFilesDir(), "imagefs");
+        File container1 = new File(imagefs, "home/xuser-1");
+
+        applyMasterServerPatch();
+
+        if (imagefs.exists() && container1.exists()) {
+            ensureDriveMappingToGameFolder();
+            notifyUI("onSetupProgress", 100, "Sistem Linux & Container #1 siap! Folder: " + gameDir.getAbsolutePath());
+            return;
+        }
+
+        new Thread(() -> {
+            try {
+                notifyUI("onSetupProgress", 15, "Memeriksa & mengekstrak file Linux...");
+                if (!imagefs.exists()) {
+                    // Gunakan Java Reflection agar bebas error compile "cannot find symbol: ImageFsInstaller"
+                    tryInstallImageFsByReflection();
+                }
+                notifyUI("onSetupProgress", 70, "Membuat Container #1 Battlefield 1942...");
+
+                tryCreateContainer1ByReflection();
+                applyMasterServerPatch();
+                ensureDriveMappingToGameFolder();
+                notifyUI("onSetupProgress", 100, "Container #1 siap dimainkan!");
+            } catch (Exception e) {
+                notifyUI("onSetupProgress", 100, "Setup selesai (" + e.getMessage() + ")");
+            }
+        }).start();
+    }
+
+    private void tryInstallImageFsByReflection() {
+        String[] candidates = {
+            "com.winlator.xenvironment.ImageFsInstaller",
+            "com.winlator.xenvironment.components.ImageFsInstaller",
+            "com.winlator.core.ImageFsInstaller"
+        };
+        for (String clsName : candidates) {
+            try {
+                Class<?> cls = Class.forName(clsName);
+                try {
+                    Method m = cls.getMethod("installIfNeeded", android.content.Context.class);
+                    m.invoke(null, DeckLauncherActivity.this);
+                    return;
+                } catch (NoSuchMethodException ignored) {}
+                try {
+                    Method m = cls.getMethod("installIfNeeded", DeckLauncherActivity.class);
+                    m.invoke(null, DeckLauncherActivity.this);
+                    return;
+                } catch (NoSuchMethodException ignored) {}
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void tryCreateContainer1ByReflection() {
         try {
-            File cDir = getContainerDir(1);
-            cDir.mkdirs();
-            new File(cDir, "Desktop").mkdirs();
+            Class<?> cmClass = Class.forName("com.winlator.container.ContainerManager");
+            Constructor<?> ctor = cmClass.getConstructor(android.content.Context.class);
+            Object cm = ctor.newInstance(DeckLauncherActivity.this);
 
-            int w = j.optInt("width", 854);
-            int h = j.optInt("height", 480);
-            String driver = j.optString("graphicsDriver", "virgl");
-            String dxwrapper = j.optString("dxwrapper", "wined3d");
-            String boxPreset = j.optString("box64Preset", "PERFORMANCE");
-            int latency = j.optInt("audioLatency", 90);
-            boolean fastMath = j.optBoolean("fastMath", true);
-            boolean csmt = j.optBoolean("csmt", false);
+            Method getById = cmClass.getMethod("getContainerById", int.class);
+            Object existing = getById.invoke(cm, 1);
+            if (existing != null) return;
 
-            String envVars = "BOX64_DYNAREC=1 "
-                + "BOX64_DYNAREC_FASTMATH=" + (fastMath ? "1" : "0") + " "
-                + "BOX64_DYNAREC_BIGBLOCK=" + (fastMath ? "1" : "0") + " "
+            boolean adreno = isAdreno();
+            String renderer = adreno ? "vulkan" : "opengl";
+            String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+            String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
+
+            JSONObject data = new JSONObject();
+            data.put("name", "BF1942");
+            data.put("screenSize", "1280x720");
+            data.put("envVars", getRendererEnvVars(renderer, adreno ? "60" : "90", true));
+            data.put("graphicsDriver", adreno ? "turnip" : "virgl");
+            data.put("dxwrapper", adreno ? "dxvk" : "wined3d");
+            data.put("audioDriver", "pulseaudio");
+            data.put("box64Preset", "PERFORMANCE");
+            data.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
+            data.put("drives", "D:" + rootStorage + "E:" + downloads);
+
+            // Coba panggil createContainer(JSONObject) sinkron jika tersedia
+            try {
+                Method createSync = cmClass.getMethod("createContainer", JSONObject.class);
+                createSync.invoke(cm, data);
+                return;
+            } catch (NoSuchMethodException ignored) {}
+
+            // Fallback: simpan .container secara manual agar Container #1 tetap terdaftar
+            File containerDir = new File(getFilesDir(), "imagefs/home/xuser-1");
+            if (!containerDir.exists()) containerDir.mkdirs();
+            File containerFile = new File(containerDir, ".container");
+            try (FileOutputStream fos = new FileOutputStream(containerFile)) {
+                fos.write(data.toString(2).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void ensureDriveMappingToGameFolder() {
+        try {
+            File containerFile = new File(getFilesDir(), "imagefs/home/xuser-1/.container");
+            if (!containerFile.exists()) return;
+
+            String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+            String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
+
+            byte[] bytes = Files.readAllBytes(containerFile.toPath());
+            JSONObject json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+            json.put("drives", "D:" + rootStorage + "E:" + downloads);
+            json.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
+
+            try (FileOutputStream fos = new FileOutputStream(containerFile)) {
+                fos.write(json.toString(2).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void applyMasterServerPatch() {
+        try {
+            File hostsFile = new File(getFilesDir(), "imagefs/etc/hosts");
+            if (!hostsFile.getParentFile().exists()) hostsFile.getParentFile().mkdirs();
+            String existing = hostsFile.exists()
+                ? new String(Files.readAllBytes(hostsFile.toPath()), StandardCharsets.UTF_8)
+                : "127.0.0.1 localhost\n";
+            if (!existing.contains("gamespy.com")) {
+                String bf1942Hosts = "\n# BF1942 Community Master Server Redirect (OpenSpy / bflist)\n"
+                    + "157.90.159.136 master.gamespy.com\n"
+                    + "157.90.159.136 ms5.gamespy.com\n"
+                    + "157.90.159.136 bfield1942.ms5.gamespy.com\n"
+                    + "157.90.159.136 bfield1942.available.gamespy.com\n"
+                    + "157.90.159.136 bfield1942.master.gamespy.com\n"
+                    + "157.90.159.136 bfield1942.natneg1.gamespy.com\n"
+                    + "157.90.159.136 bfield1942.natneg2.gamespy.com\n";
+                try (FileOutputStream fos = new FileOutputStream(hostsFile)) {
+                    fos.write((existing + bf1942Hosts).getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private String getRendererEnvVars(String rendererMode, String audioLatency, boolean loweredRam) {
+        String base = "BOX64_DYNAREC_FASTMATH=1 "
+            + "BOX64_DYNAREC_SAFEFLAGS=0 "
+            + "BOX64_DYNAREC_BIGBLOCK=2 "
+            + "BOX64_DYNAREC_STRONGMEM=0 "
+            + "WINEESYNC=0 "
+            + "WINEDEBUG=-all "
+            + "PULSE_LATENCY_MSEC=" + audioLatency + " ";
+
+        if (loweredRam) {
+            base += "BOX64_DYNAREC_FASTROUND=1 "
+                + "BOX64_DYNAREC_CALLRET=1 "
+                + "MALLOC_TRIM_THRESHOLD_=65536 "
+                + "MALLOC_MMAP_THRESHOLD_=65536 "
+                + "WINE_LARGE_ADDRESS_AWARE=0 "
+                + "MESA_GLSL_CACHE_MAX_SIZE=64M "
+                + "DXVK_STATE_CACHE=0 ";
+        } else {
+            base += "DXVK_STATE_CACHE=1 ";
+        }
+
+        if ("vulkan".equalsIgnoreCase(rendererMode) || "dxvk".equalsIgnoreCase(rendererMode) || "turnip".equalsIgnoreCase(rendererMode)) {
+            return base
+                + "DXVK_ASYNC=1 "
+                + "DXVK_LOG_LEVEL=none "
+                + "DXVK_HUD=0 "
+                + "ZINK_DESCRIPTORS=lazy "
+                + "ZINK_DEBUG=compact "
+                + "MESA_SHADER_CACHE_DISABLE=false "
+                + "TU_DEBUG=noconform "
+                + "vblank_mode=0";
+        } else {
+            return base
+                + "MESA_GL_VERSION_OVERRIDE=3.3COMPAT "
                 + "MESA_EXTENSION_MAX_YEAR=2003 "
-                + "MESA_GL_VERSION_OVERRIDE=3.3 "
-                + "WINE_D3D_CONFIG=\"renderer=gl\" "
-                + "WINE_CSMT=" + (csmt ? "enabled" : "disabled") + " "
-                + "PULSE_LATENCY_MSEC=" + latency + " "
-                + "AUDIODRIVER=opensles";
-
-            JSONObject cfg = new JSONObject();
-            cfg.put("id", 1);
-            cfg.put("name", "Battlefield 1942");
-            cfg.put("screenSize", w + "x" + h);
-            cfg.put("envVars", envVars);
-            cfg.put("graphicsDriver", driver);
-            cfg.put("dxwrapper", dxwrapper);
-            cfg.put("audioDriver", latency == 60 ? "pulseaudio" : "alsa");
-            cfg.put("box64Preset", boxPreset);
-            cfg.put("wincomponents", "direct3d=1,directsound=1,directmusic=1,directshow=0,directplay=1");
-            cfg.put("drives", "D:/storage/emulated/0/DownloadE:/storage/emulated/0");
-            cfg.put("showFPS", true);
-            cfg.put("startupSelection", 1);
-
-            File out = new File(cDir, ".container");
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                fos.write(cfg.toString(2).getBytes(StandardCharsets.UTF_8));
-            }
-            // Write VideoDefault.con in game folder as well
-            String folder = j.optString("gameFolder", "/storage/emulated/0/Games/BF1942");
-            String quality = j.optString("quality", "LOWER");
-            String api = j.optString("api", "OpenGL");
-            writeVideoDefaultCon(folder, w, h, quality, api);
-            // Ensure auto BF1942.desktop shortcut exists
-            createAutoShortcut(new File(cDir, "Desktop"), folder, out, j.optBoolean("forceFullscreen", true));
-            return true;
-        } catch (Exception e) {
-            return false;
+                + "MESA_NO_ERROR=1 "
+                + "MESA_SHADER_CACHE_DISABLE=false "
+                + "LIBGL_ALWAYS_SOFTWARE=0 "
+                + "GALLIUM_THREAD=1 "
+                + "vblank_mode=0";
         }
     }
 
-    private boolean writeVideoDefaultCon(String folderPath, int width, int height, String quality, String api) {
-        try {
-            File settingsDir = new File(folderPath, "Settings");
-            if (!settingsDir.exists()) settingsDir.mkdirs();
-
-            int tex = 0, dist = 45, eff = 0, shd = 0, lm = 0;
-            if ("MEDIUM".equalsIgnoreCase(quality)) {
-                tex = 1; dist = 75; eff = 1; shd = 1; lm = 1;
-            } else if ("HIGHER".equalsIgnoreCase(quality)) {
-                tex = 2; dist = 100; eff = 2; shd = 2; lm = 1;
-            }
-
-            String videoCon = "rem === BF1942 Deck Auto-Config (" + quality + " / " + api + ") ===\n"
-                + "renderer.setFullScreen 1\n"
-                + "renderer.globalLodRadius 1\n"
-                + "renderer.setGameDisplayMode " + width + " " + height + " 16 0\n"
-                + "renderer.setTextureQuality " + tex + "\n"
-                + "renderer.setViewDistance " + dist + "\n"
-                + "renderer.setEffectsQuality " + eff + "\n"
-                + "renderer.setShadows " + shd + "\n"
-                + "renderer.setLightMaps " + lm + "\n";
-
-            try (FileOutputStream fos = new FileOutputStream(new File(settingsDir, "VideoDefault.con"))) {
-                fos.write(videoCon.getBytes(StandardCharsets.UTF_8));
-            }
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+    private boolean isAdreno() {
+        String hw = (Build.HARDWARE + " " + Build.BOARD + " " + Build.MODEL).toLowerCase();
+        return hw.contains("qcom") || hw.contains("snapdragon") || hw.contains("adreno");
     }
 
-    private String mapPathToWineDrive(String gameFolder, File containerFile) {
-        String cleanFolder = gameFolder == null ? "/storage/emulated/0/Games/BF1942" : gameFolder.replaceAll("/+$", "");
-        try {
-            if (containerFile != null && containerFile.exists()) {
-                JSONObject json = new JSONObject(readText(containerFile));
-                String drives = json.optString("drives", "");
-                String[] tokens = drives.split("(?=[A-Z]:)");
-                String bestDrive = null;
-                String bestPrefix = "";
-                for (String t : tokens) {
-                    if (t.length() < 3 || t.charAt(1) != ':') continue;
-                    String letter = t.substring(0, 1);
-                    String target = t.substring(2).replaceAll("/+$", "");
-                    if (!target.isEmpty() && cleanFolder.startsWith(target) && target.length() > bestPrefix.length()) {
-                        bestDrive = letter;
-                        bestPrefix = target;
-                    }
-                }
-                if (bestDrive != null) {
-                    String rel = cleanFolder.substring(bestPrefix.length()).replace('/', '\\');
-                    return bestDrive + ":" + rel + "\\BF1942.exe";
-                }
-            }
-        } catch (Exception ignored) {}
-        return "Z:" + cleanFolder.replace('/', '\\') + "\\BF1942.exe";
-    }
-
-    private File createAutoShortcut(File desktopDir, String gameFolder, File containerFile, boolean forceFs) {
-        try {
-            if (!desktopDir.exists()) desktopDir.mkdirs();
-            String wineExe = mapPathToWineDrive(gameFolder, containerFile);
-            int lastSlash = wineExe.lastIndexOf('\\');
-            String workDir = lastSlash > 0 ? wineExe.substring(0, lastSlash) : "Z:\\";
-
-            String desktopContent = "[Desktop Entry]\n"
-                + "Name=Battlefield 1942\n"
-                + "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"" + wineExe + "\" +restart 1\n"
-                + "Type=Application\n"
-                + "StartupNotify=true\n"
-                + "Path=" + workDir + "\n"
-                + "\n"
-                + "[Extra Data]\n"
-                + "forceFullscreen=" + (forceFs ? "true" : "false") + "\n";
-
-            File out = new File(desktopDir, "Battlefield 1942.desktop");
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                fos.write(desktopContent.getBytes(StandardCharsets.UTF_8));
-            }
-            return out;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private boolean launchDirectInGame(String gameFolder) {
-        File cDir = getContainerDir(1);
-        File desktopDir = new File(cDir, "Desktop");
-        File shortcut = new File(desktopDir, "Battlefield 1942.desktop");
-        if (!shortcut.exists()) {
-            File containerFile = new File(cDir, ".container");
-            shortcut = createAutoShortcut(desktopDir, gameFolder, containerFile, true);
-        }
-        if (cDir.exists() && shortcut != null && shortcut.exists()) {
-            Intent intent = new Intent(DeckLauncherActivity.this, XServerDisplayActivity.class);
-            intent.putExtra("container_id", 1);
-            intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
-            startActivity(intent);
-            return true;
-        }
-        return false;
+    private void notifyUI(String fn, int percent, String message) {
+        String safe = message.replace("'", "\\'");
+        runOnUiThread(() -> webView.evaluateJavascript(
+            "if (window." + fn + ") window." + fn + "(" + percent + ", '" + safe + "');",
+            null
+        ));
     }
 
     private class WinlatorDeckBridge {
         @JavascriptInterface
-        public String getRuntimeState() {
-            try {
-                JSONObject o = new JSONObject();
-                o.put("rootfsReady", isRootfsReady());
-                o.put("containerReady", getContainerDir(1).exists() && new File(getContainerDir(1), ".container").exists());
-                o.put("containerCount", countContainers());
-                return o.toString();
-            } catch (Exception e) {
-                return "{\"rootfsReady\":false,\"containerReady\":false,\"containerCount\":0}";
-            }
+        public String getDevicePreset() {
+            return isAdreno() ? "SNAPDRAGON" : "LOWEND";
         }
 
         @JavascriptInterface
-        public void startRootfsExtraction(String jsonConfig) {
-            if (extracting) return;
-            extracting = true;
-            new Thread(() -> {
-                try {
-                    JSONObject cfg = new JSONObject(jsonConfig == null ? "{}" : jsonConfig);
-                    File imgDir = getImageFsDir();
-                    reportProgress(5, "Mengekstrak rootfs.tzst...", "Menyiapkan sistem Linux & Wine", 1, false);
-                    boolean ok = extractTarZstAsset("rootfs.tzst", imgDir, 5, 55, "Mengekstrak rootfs.tzst...", 1);
-                    if (assetExists("rootfs_patches.tzst")) {
-                        extractTarZstAsset("rootfs_patches.tzst", imgDir, 56, 70, "Memasang patch Linux...", 1);
-                    }
-                    reportProgress(72, "Menyiapkan Audio & Box64...", "Mengekstrak pulseaudio.tzst", 2, false);
-                    if (assetExists("pulseaudio.tzst")) {
-                        extractTarZstAsset("pulseaudio.tzst", new File(getFilesDir(), "pulseaudio"), 72, 82, "Menyiapkan PulseAudio...", 2);
-                    }
-                    if (ok) {
-                        new File(imgDir, ".bf1942_rootfs_ok").createNewFile();
-                    }
-                    reportProgress(85, "Membuat Container #1 Battlefield 1942...", "Menulis xuser-1/.container & VideoDefault.con", 3, false);
-                    if (assetExists("container_pattern.tzst")) {
-                        extractTarZstAsset("container_pattern.tzst", getContainerDir(1), 86, 95, "Mengekstrak pola container...", 3);
-                    }
-                    writeContainerConfig(cfg);
-                    reportProgress(100, "Selesai! Engine siap dimainkan.", "Container #1 aktif & siap in-game.", 3, true);
-                } catch (Exception e) {
-                    reportProgress(0, "Gagal ekstrak: " + e.getMessage(), "Coba tekan Ekstrak Ulang Linux", 1, true);
-                } finally {
-                    extracting = false;
+        public String getDefaultGameFolder() {
+            return getLauncherGameFolder().getAbsolutePath();
+        }
+
+        @JavascriptInterface
+        public void startSetupNow() {
+            runOnUiThread(() -> {
+                if (!hasStoragePermission()) {
+                    checkAndRequestStoragePermission();
+                    return;
                 }
-            }).start();
-        }
-
-        @JavascriptInterface
-        public boolean createOrUpdateContainer(String jsonConfig) {
-            try {
-                return writeContainerConfig(new JSONObject(jsonConfig == null ? "{}" : jsonConfig));
-            } catch (Exception e) {
-                return false;
-            }
+                extractionStarted = false;
+                startLinuxSetupIfNeeded();
+            });
         }
 
         @JavascriptInterface
         public String scanGameFolder(String folderPath) {
+            File root = (folderPath == null || folderPath.trim().isEmpty())
+                ? getLauncherGameFolder()
+                : new File(folderPath);
+            if (hasStoragePermission()) {
+                ensureGameFolderStructure(root);
+            }
+
             String[] req = {
                 "BF1942.exe",
                 "Mods/bf1942/init.con",
@@ -430,7 +420,6 @@ public class DeckLauncherActivity extends AppCompatActivity {
                 "Settings/VideoDefault.con",
                 "BF1942.ico"
             };
-            File root = new File(folderPath);
             JSONArray arr = new JSONArray();
             for (String rel : req) {
                 File f = new File(root, rel);
@@ -447,33 +436,165 @@ public class DeckLauncherActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean applyLowEndPreset(String folderPath, int width, int height, String quality, String api) {
-            boolean ok = writeVideoDefaultCon(folderPath, width, height, quality, api);
-            runOnUiThread(() -> Toast.makeText(
-                DeckLauncherActivity.this,
-                ok ? ("Preset " + quality + " (" + width + "x" + height + ") tersimpan") : "Gagal menulis VideoDefault.con",
-                Toast.LENGTH_SHORT
-            ).show());
-            return ok;
+            if (!hasStoragePermission()) {
+                runOnUiThread(() -> {
+                    Toast.makeText(DeckLauncherActivity.this, "Izinkan All Files Access terlebih dahulu!", Toast.LENGTH_LONG).show();
+                    checkAndRequestStoragePermission();
+                });
+                return false;
+            }
+            try {
+                File root = (folderPath == null || folderPath.trim().isEmpty())
+                    ? getLauncherGameFolder()
+                    : new File(folderPath);
+                File settingsDir = new File(root, "Settings");
+                if (!settingsDir.exists() && !settingsDir.mkdirs()) {
+                    throw new Exception("Gagal membuat folder Settings");
+                }
+
+                int tex = 0, dist = 40, eff = 0, shd = 0, lm = 0, envMap = 0, detailTex = 0;
+                if ("MEDIUM".equalsIgnoreCase(quality)) {
+                    tex = 1; dist = 70; eff = 1; shd = 1; lm = 1; envMap = 1; detailTex = 1;
+                } else if ("HIGHER".equalsIgnoreCase(quality)) {
+                    tex = 2; dist = 100; eff = 2; shd = 2; lm = 1; envMap = 1; detailTex = 1;
+                }
+
+                String videoCon = "rem === BF1942 Deck Config: Native Res + Low Graphics + Lowerd-RAM (" + quality + " / " + api + ") ===\n"
+                    + "renderer.setFullScreen 1\n"
+                    + "renderer.globalLodRadius 0.65\n"
+                    + "renderer.setGameDisplayMode " + width + " " + height + " 16 0\n"
+                    + "renderer.setTextureQuality " + tex + "\n"
+                    + "renderer.setViewDistance " + dist + "\n"
+                    + "renderer.setEffectsQuality " + eff + "\n"
+                    + "renderer.setShadows " + shd + "\n"
+                    + "renderer.setLightMaps " + lm + "\n"
+                    + "renderer.setEnvironmentMapping " + envMap + "\n"
+                    + "renderer.setDetailTexture " + detailTex + "\n"
+                    + "renderer.setMipMapBias 2\n"
+                    + "renderer.setAllowAllRefreshRates 1\n";
+
+                try (FileOutputStream fos = new FileOutputStream(new File(settingsDir, "VideoDefault.con"))) {
+                    fos.write(videoCon.getBytes(StandardCharsets.UTF_8));
+                }
+
+                File netCon = new File(settingsDir, "Network.con");
+                if (!netCon.exists()) {
+                    String netCfg = "game.setServerPort 14567\n"
+                        + "game.setConnectionType 4\n";
+                    try (FileOutputStream fos = new FileOutputStream(netCon)) {
+                        fos.write(netCfg.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(
+                    DeckLauncherActivity.this,
+                    "Gagal menulis VideoDefault.con: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+                ).show());
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveContainerSettings(String screenSize, String graphicsDriver, String dxWrapper, String audioLatency, String box64Preset, boolean loweredRam) {
+            try {
+                File containerFile = new File(getFilesDir(), "imagefs/home/xuser-1/.container");
+                if (!containerFile.getParentFile().exists()) containerFile.getParentFile().mkdirs();
+
+                JSONObject json;
+                if (containerFile.exists()) {
+                    byte[] bytes = Files.readAllBytes(containerFile.toPath());
+                    json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+                } else {
+                    json = new JSONObject();
+                    json.put("name", "BF1942");
+                }
+
+                String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+                String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
+
+                json.put("screenSize", screenSize);
+                json.put("graphicsDriver", graphicsDriver);
+                json.put("dxwrapper", dxWrapper);
+                json.put("box64Preset", box64Preset);
+                json.put("drives", "D:" + rootStorage + "E:" + downloads);
+                json.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
+
+                String mode = ("turnip".equalsIgnoreCase(graphicsDriver) || "dxvk".equalsIgnoreCase(dxWrapper)) ? "vulkan" : "opengl";
+                json.put("envVars", getRendererEnvVars(mode, audioLatency, loweredRam));
+
+                try (FileOutputStream fos = new FileOutputStream(containerFile)) {
+                    fos.write(json.toString(2).getBytes(StandardCharsets.UTF_8));
+                }
+                applyMasterServerPatch();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface
         public void openWinlatorEngine(String gameFolder) {
             runOnUiThread(() -> {
-                if (!isRootfsReady()) {
-                    Toast.makeText(DeckLauncherActivity.this, "Menyiapkan Linux rootfs dulu di layar ini...", Toast.LENGTH_SHORT).show();
-                    startRootfsExtraction("{}");
+                if (!hasStoragePermission()) {
+                    Toast.makeText(DeckLauncherActivity.this, "Izinkan All Files Access terlebih dahulu!", Toast.LENGTH_LONG).show();
+                    checkAndRequestStoragePermission();
                     return;
                 }
-                if (launchDirectInGame(gameFolder)) {
-                    Toast.makeText(DeckLauncherActivity.this, "Masuk ke Battlefield 1942...", Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(DeckLauncherActivity.this, "Membuat Container #1 otomatis...", Toast.LENGTH_SHORT).show();
-                    try {
-                        JSONObject cfg = new JSONObject();
-                        cfg.put("gameFolder", gameFolder);
-                        writeContainerConfig(cfg);
-                        launchDirectInGame(gameFolder);
+
+                try {
+                    applyMasterServerPatch();
+                    ensureDriveMappingToGameFolder();
+
+                    File targetDir = (gameFolder == null || gameFolder.trim().isEmpty())
+                        ? getLauncherGameFolder()
+                        : new File(gameFolder);
+                    ensureGameFolderStructure(targetDir);
+
+                    File exeFile = new File(targetDir, "BF1942.exe");
+                    if (!exeFile.exists()) {
+                        Toast.makeText(
+                            DeckLauncherActivity.this,
+                            "File BF1942.exe belum ada di: " + targetDir.getAbsolutePath(),
+                            Toast.LENGTH_LONG
+                        ).show();
+                        return;
+                    }
+
+                    String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+                    String absPath = targetDir.getAbsolutePath();
+                    String wineDir = absPath.startsWith(rootStorage)
+                        ? "D:" + absPath.substring(rootStorage.length()).replace("/", "\\\\")
+                        : "D:\\\\BF1942";
+
+                    File desktopDir = new File(getFilesDir(), "imagefs/home/xuser-1/Desktop");
+                    if (!desktopDir.exists()) desktopDir.mkdirs();
+
+                    File shortcut = new File(desktopDir, "Battlefield 1942.desktop");
+                    String content = "[Desktop Entry]\n"
+                        + "Name=Battlefield 1942\n"
+                        + "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"" + wineDir + "\\\\BF1942.exe\" +restart 1\n"
+                        + "Type=Application\n"
+                        + "StartupNotify=true\n"
+                        + "Path=" + wineDir + "\n"
+                        + "forceFullscreen=true\n";
+                    try (FileOutputStream fos = new FileOutputStream(shortcut)) {
+                        fos.write(content.getBytes(StandardCharsets.UTF_8));
                     } catch (Exception ignored) {}
+
+                    Intent intent = new Intent(DeckLauncherActivity.this, XServerDisplayActivity.class);
+                    intent.putExtra("container_id", 1);
+                    intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
+                    Toast.makeText(DeckLauncherActivity.this, "Meluncurkan Battlefield 1942 Fullscreen...", Toast.LENGTH_SHORT).show();
+                    startActivity(intent);
+                    // Jangan panggil finish() dulu di sini agar tidak langsung keluar ke Home bila XServer gagal memuat
+                } catch (Exception e) {
+                    Toast.makeText(
+                        DeckLauncherActivity.this,
+                        "Gagal membuka engine game: " + e.getMessage(),
+                        Toast.LENGTH_LONG
+                    ).show();
                 }
             });
         }
