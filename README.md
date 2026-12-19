@@ -52,7 +52,7 @@
   - Automatically handles Linux rootfs extraction (`rootfs`, `pulseaudio`, `container_pattern`) directly inside the launcher UI.
   - Creates and configures **Container #1** automatically in the background without opening Winlator's menu.
 - **Automatic Game Folder Detection & Drive Mapping**
-  - Automatically creates and scans `/storage/emulated/0/BF1942/`.
+  - Automatically creates and scans `/storage/emulated/0/Games/BF1942/`.
   - Maps Android internal storage root to Wine drive **`D:\`** and `Downloads` to **`E:\`**, so the game executable is always detected at `D:\BF1942\BF1942.exe`.
 - **Native Fullscreen + Low Graphics Preset**
   - Keeps sharp fullscreen resolution (`1280×720` default) instead of downscaling the display.
@@ -90,7 +90,7 @@
 4. Wait for the **Linux extraction** and **Container #1** setup progress bar to reach **100%** directly on the main screen.
 5. Copy your **Battlefield 1942** game files into:
    ```text
-   /storage/emulated/0/BF1942/
+   /storage/emulated/0/Games/BF1942/
    ```
 6. Open the **Engine Box64** tab inside the launcher to choose your renderer (**OpenGL** or **Vulkan**), preset, and **Lowerd-RAM** options.
 7. Tap **MAIN SEKARANG** (Play) to launch **Battlefield 1942** directly into fullscreen.
@@ -99,7 +99,7 @@
 
 ## Game Folder Structure
 
-Make sure your `/storage/emulated/0/BF1942/` directory contains the core files below so the launcher scanner can verify and boot the game properly:
+Make sure your `/storage/emulated/0/Games/BF1942/` directory contains the core files below so the launcher scanner can verify and boot the game properly:
 
 ```text
 /storage/emulated/0/Games/BF1942/
