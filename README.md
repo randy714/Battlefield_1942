@@ -102,7 +102,7 @@
 Make sure your `/storage/emulated/0/BF1942/` directory contains the core files below so the launcher scanner can verify and boot the game properly:
 
 ```text
-/storage/emulated/0/BF1942/
+/storage/emulated/0/Games/BF1942/
 ├── BF1942.exe
 ├── BF1942.ico
 ├── Mods/
@@ -200,7 +200,7 @@ game.setConnectionType 4
 
 ## Troubleshooting
 
-- **Game executable not found:** Verify that `BF1942.exe` is placed directly inside `/storage/emulated/0/BF1942/` (not inside an extra nested subfolder).
+- **Game executable not found:** Verify that `BF1942.exe` is placed directly inside `/storage/emulated/0/Games/BF1942/` (not inside an extra nested subfolder).
 - **Audio crackling on low-end CPUs:** Increase `PULSE_LATENCY_MSEC` to `90`–`120` in the launcher audio settings.
 - **Black screen or crash on MediaTek/Mali GPUs:** Switch renderer to **OpenGL (`VirGL` + `WineD3D`)** instead of Vulkan.
 - **Server list not loading:** Ensure you have an active internet connection and that **All Files Access** was granted so the launcher could apply the `etc/hosts` master server patch.
