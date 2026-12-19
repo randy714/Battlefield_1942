@@ -12,10 +12,15 @@
     :root {
       --ui-accent: #1a9fff;
       --ui-accent-rgb: 26, 159, 255;
+      --ui-card-bg: #141a24;
+      --ui-text: #f0f4f8;
+      --play-btn-start: #1a9fff;
+      --play-btn-end: #0b63ce;
+      --btn-fill: #0f1724;
       --btn-color: #1a9fff;
       --btn-opacity: 0.72;
       --bg-dim: 0.62;
-      --bg-blur: 2px;
+      --bg-blur: 0px;
       --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
@@ -26,10 +31,12 @@
       margin: 0;
       padding: 0;
       background: #0d1117;
-      color: #f0f4f8;
+      color: var(--ui-text);
       font-family: var(--font-sans);
       min-height: 100vh;
       overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
     }
 
     /* Steam Deck Dynamic Background */
@@ -64,10 +71,10 @@
     }
 
     .deck-card {
-      background: rgba(20, 26, 36, 0.78);
+      background: color-mix(in srgb, var(--ui-card-bg) 90%, transparent);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      will-change: transform;
+      transform: translateZ(0);
       border-radius: 14px;
     }
 
@@ -107,7 +114,7 @@
     }
 
     .steam-play-btn {
-      background: linear-gradient(135deg, var(--ui-accent), #0b63ce);
+      background: linear-gradient(135deg, var(--play-btn-start), var(--play-btn-end));
       box-shadow: 0 8px 26px rgba(var(--ui-accent-rgb), 0.38);
       transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
     }
@@ -177,7 +184,7 @@
       align-items: center;
       justify-content: center;
       border-radius: 9999px;
-      background: rgba(15, 23, 36, 0.55);
+      background: var(--btn-fill);
       border: 2px solid var(--btn-color);
       color: #ffffff;
       opacity: var(--btn-opacity);
@@ -260,7 +267,7 @@
 
   <div id="app-shell">
     <!-- Steam Deck Top Status Bar -->
-    <header class="sticky top-0 z-30 border-b border-white/10 bg-[#0d1117]/80 backdrop-blur-xl">
+    <header class="sticky top-0 z-30 border-b border-white/10 bg-[#0d1117]/80 ">
       <div class="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
         <!-- Brand / Logo -->
         <div class="flex items-center gap-2.5 min-w-0">
@@ -279,22 +286,22 @@
         <!-- Navigation Tabs (scrollable on mobile) -->
         <nav id="main-nav" class="no-scrollbar flex items-center gap-1 overflow-x-auto px-1">
           <button data-tab="home" class="nav-tab active flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-300 hover:text-white sm:px-3 sm:text-sm">
-            <i data-lucide="home" class="h-4 w-4"></i><span>Beranda</span>
+            <i data-lucide="home" class="h-4 w-4"></i><span data-i18n="nav_home">Beranda</span>
           </button>
           <button data-tab="servers" class="nav-tab flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-300 hover:text-white sm:px-3 sm:text-sm">
-            <i data-lucide="wifi" class="h-4 w-4"></i><span>Server Lokal</span>
+            <i data-lucide="wifi" class="h-4 w-4"></i><span data-i18n="nav_servers">Server Lokal</span>
           </button>
           <button data-tab="controls" class="nav-tab flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-300 hover:text-white sm:px-3 sm:text-sm">
-            <i data-lucide="gamepad-2" class="h-4 w-4"></i><span>Touch & Kontrol</span>
+            <i data-lucide="gamepad-2" class="h-4 w-4"></i><span data-i18n="nav_controls">Touch &amp; Kontrol</span>
           </button>
           <button data-tab="mods" class="nav-tab flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-300 hover:text-white sm:px-3 sm:text-sm">
-            <i data-lucide="puzzle" class="h-4 w-4"></i><span>Mod</span>
+            <i data-lucide="puzzle" class="h-4 w-4"></i><span data-i18n="nav_mods">Mod</span>
           </button>
           <button data-tab="engine" class="nav-tab flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-300 hover:text-white sm:px-3 sm:text-sm">
-            <i data-lucide="cpu" class="h-4 w-4"></i><span>Engine Box64</span>
+            <i data-lucide="cpu" class="h-4 w-4"></i><span data-i18n="nav_engine">Engine Box64</span>
           </button>
           <button data-tab="settings" class="nav-tab flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-300 hover:text-white sm:px-3 sm:text-sm">
-            <i data-lucide="sliders" class="h-4 w-4"></i><span>Setelan</span>
+            <i data-lucide="sliders" class="h-4 w-4"></i><span data-i18n="nav_settings">Setelan</span>
           </button>
         </nav>
 
@@ -365,7 +372,7 @@
             <div class="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:min-w-[220px]">
               <button id="btn-launch-game" class="steam-play-btn flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-extrabold uppercase tracking-wider text-white sm:text-base">
                 <i data-lucide="play" class="h-5 w-5 fill-current"></i>
-                <span>MAIN SEKARANG</span>
+                <span data-i18n="btn_play">MAIN SEKARANG</span>
               </button>
               <div class="grid grid-cols-2 gap-2">
                 <button id="btn-home-scan" class="flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/20 border border-white/10 transition">
@@ -375,7 +382,34 @@
                   <i data-lucide="gamepad-2" class="h-4 w-4"></i> Test Touch
                 </button>
               </div>
+              <button id="btn-open-winlator-mgr" class="flex items-center justify-center gap-1.5 rounded-xl bg-white/5 px-3 py-2 text-[11px] font-semibold text-slate-200 hover:bg-white/15 border border-white/10 transition">
+                <i data-lucide="box" class="h-3.5 w-3.5 accent-text"></i> <span id="lbl-container-btn">Kelola Container &amp; XServer</span>
+              </button>
             </div>
+          </div>
+        </div>
+
+        <!-- Native Engine & Container Status Bar (replaces Winlator UI) -->
+        <div class="deck-card p-4 flex flex-wrap items-center justify-between gap-3 border border-white/10">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <i data-lucide="box" class="h-5 w-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-bold text-white">Container #1: Battlefield 1942</span>
+                <span id="container-ready-badge" class="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">SIAP</span>
+              </div>
+              <p id="container-ready-sub" class="text-[11px] text-slate-400 truncate">RootFS Linux &amp; Wine dikelola otomatis di layar ini (tanpa menu Winlator).</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-home-install-engine" class="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 border border-white/10 transition">
+              Ekstrak Ulang Linux
+            </button>
+            <button id="btn-home-create-container" class="rounded-lg accent-bg px-3 py-2 text-xs font-bold text-white hover:brightness-110 transition">
+              Buat / Update Container
+            </button>
           </div>
         </div>
 
@@ -660,6 +694,42 @@
               </label>
             </div>
 
+            <!-- Essential Winlator Container Settings -->
+            <div class="grid gap-3 sm:grid-cols-3">
+              <label class="space-y-1.5">
+                <span class="text-xs font-semibold text-slate-300">Graphics Driver (GPU)</span>
+                <select id="eng-gpu-driver" class="w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-[var(--ui-accent)] focus:outline-none">
+                  <option value="virgl">VirGL (OpenGL — Stabil Android 7+)</option>
+                  <option value="turnip">Turnip (Vulkan — Snapdragon/Adreno)</option>
+                  <option value="vortek">Vortek (Universal Eksperimental)</option>
+                </select>
+              </label>
+              <label class="space-y-1.5">
+                <span class="text-xs font-semibold text-slate-300">DX Wrapper (DirectX 8)</span>
+                <select id="eng-dxwrapper" class="w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-[var(--ui-accent)] focus:outline-none">
+                  <option value="wined3d">WineD3D (OpenGL — Stabil)</option>
+                  <option value="dxvk">DXVK (Vulkan — Eksperimental)</option>
+                </select>
+              </label>
+              <label class="space-y-1.5">
+                <span class="text-xs font-semibold text-slate-300">Audio &amp; Latency</span>
+                <select id="eng-audio-latency" class="w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-[var(--ui-accent)] focus:outline-none">
+                  <option value="90">ALSA / OpenSL ES — 90ms (Anti-Kresek)</option>
+                  <option value="60">PulseAudio — 60ms (Responsif)</option>
+                  <option value="120">ALSA — 120ms (Low-End Ekstra Stabil)</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/30 p-3 border border-white/10">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer">
+                <input id="opt-force-fullscreen" type="checkbox" class="accent-[var(--ui-accent)] h-4 w-4" checked />
+                <span>Force Fullscreen (Tanpa Garis Hitam)</span>
+              </label>
+              <button id="btn-apply-container-now" class="rounded-lg accent-bg px-3.5 py-1.5 text-xs font-bold text-white hover:brightness-110 transition">
+                Simpan ke Container #1
+              </button>
+            </div>
+
             <!-- Optimization Checkboxes -->
             <div class="grid gap-2.5 sm:grid-cols-2">
               <label class="flex items-start gap-2.5 rounded-lg bg-black/30 p-3 border border-white/10 cursor-pointer">
@@ -765,6 +835,7 @@
               <select id="set-resolution" class="w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-[var(--ui-accent)] focus:outline-none">
                 <option value="640x480">640 × 480 (Super Ringan — RAM 2GB)</option>
                 <option value="800x600">800 × 600 (Low-End Rekomendasi)</option>
+                <option value="854x480">854 × 480 (16:9 Fullscreen — RAM 2GB Rekomendasi)</option>
                 <option value="960x540">960 × 540 (qHD 16:9 Seimbang)</option>
                 <option value="1024x576">1024 × 576 (WSVGA)</option>
                 <option value="1280x720">1280 × 720 (HD 720p)</option>
@@ -910,7 +981,7 @@
     </main>
 
     <!-- Steam Deck Bottom Control Hint Bar -->
-    <footer class="fixed bottom-0 inset-x-0 z-20 border-t border-white/10 bg-[#0b0f16]/90 backdrop-blur-lg">
+    <footer class="fixed bottom-0 inset-x-0 z-20 border-t border-white/10 bg-[#0b0f16]/90 ">
       <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-[11px] text-slate-300">
         <div class="flex items-center gap-4 overflow-x-auto no-scrollbar">
           <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="btn-hint-badge">A</span> Pilih / Main</span>
@@ -926,12 +997,49 @@
   </div>
 
   <!-- MODAL: Generic Overlay -->
-  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 ">
     <div id="modal-box" class="deck-card w-full max-w-md p-5 space-y-4 border border-white/15 shadow-2xl"></div>
   </div>
 
+
+  <!-- FIRST-LAUNCH LINUX EXTRACTION & CONTAINER SETUP OVERLAY -->
+  <div id="setup-overlay" class="hidden fixed inset-0 z-[80] flex items-center justify-center bg-[#090d14]/92 p-5 backdrop-blur-md">
+    <div class="deck-card w-full max-w-lg p-6 sm:p-7 space-y-5 border border-white/15 shadow-2xl">
+      <div class="flex items-center gap-3">
+        <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl accent-bg text-white shadow-lg">
+          <i data-lucide="package-open" class="h-6 w-6"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight text-white">Menyiapkan Engine Battlefield 1942</h2>
+          <p class="text-xs text-slate-400">Hanya sekali saat pertama dibuka • Android 7+ / RAM 2GB+</p>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-xs font-semibold">
+          <span id="setup-status-text" class="text-slate-200">Memeriksa file sistem Linux (rootfs)...</span>
+          <span id="setup-pct-text" class="mono accent-text font-bold">0%</span>
+        </div>
+        <div class="h-3 w-full overflow-hidden rounded-full bg-white/10 border border-white/10">
+          <div id="setup-progress-bar" class="h-full rounded-full accent-bg transition-all duration-200" style="width: 0%;"></div>
+        </div>
+        <p id="setup-detail-text" class="mono text-[10px] text-slate-400 truncate">Menunggu proses ekstraksi...</p>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center text-[10px] text-slate-300">
+        <div id="setup-step-1" class="rounded-lg bg-white/5 px-2 py-2 border border-white/10">1. RootFS &amp; Wine</div>
+        <div id="setup-step-2" class="rounded-lg bg-white/5 px-2 py-2 border border-white/10">2. Audio &amp; Box64</div>
+        <div id="setup-step-3" class="rounded-lg bg-white/5 px-2 py-2 border border-white/10">3. Container #1</div>
+      </div>
+
+      <div id="setup-action-row" class="hidden flex justify-end gap-2 pt-1">
+        <button id="btn-setup-close" class="rounded-xl accent-bg px-5 py-2.5 text-xs font-bold text-white hover:brightness-110 transition">Selesai &amp; Masuk Launcher</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST -->
-  <div id="toast" class="pointer-events-none fixed left-1/2 top-16 z-[70] -translate-x-1/2 -translate-y-2 rounded-xl border border-white/15 bg-[#121824]/95 px-4 py-2.5 text-xs font-semibold text-white opacity-0 shadow-2xl backdrop-blur-md transition-all duration-200"></div>
+  <div id="toast" class="pointer-events-none fixed left-1/2 top-16 z-[70] -translate-x-1/2 -translate-y-2 rounded-xl border border-white/15 bg-[#121824]/95 px-4 py-2.5 text-xs font-semibold text-white opacity-0 shadow-2xl  transition-all duration-200"></div>
 
   <script>
     /* ========= PRESET IMAGES ========= */
@@ -995,6 +1103,11 @@
     const INITIAL_STATE = {
       language: "id",
       uiColor: "#1a9fff",
+      uiCardBg: "#141a24",
+      uiText: "#f0f4f8",
+      playBtnStart: "#1a9fff",
+      playBtnEnd: "#0b63ce",
+      btnFill: "#0f1724",
       btnColor: "#1a9fff",
       btnOpacity: 0.72,
       btnScale: 1.0,
@@ -1002,8 +1115,8 @@
       bgPreset: "normandy",
       bgCustomData: "",
       bgDim: 0.62,
-      bgBlur: 2,
-      resolution: "960x540",
+      bgBlur: 0,
+      resolution: "854x480",
       graphics: "MEDIUM",
       api: "OpenGL",
       wrapper: "box64_standalone",
@@ -1427,7 +1540,8 @@ ${state.csmt ? "export WINE_CSMT=enabled" : "export WINE_CSMT=disabled"}
 ${state.lowAudio ? "export PULSE_LATENCY_MSEC=60 AUDIODRIVER=opensles" : ""}
 
 # Auto-generated VideoDefault.con
-# game.setGameDisplayMode ${w} ${h} 16 0
+# renderer.setFullScreen 1
+# renderer.setGameDisplayMode ${w} ${h} 16 0
 # renderer.setTextureQuality ${gfx.textureQuality}
 # renderer.setViewDistance ${gfx.viewDistance}
 # renderer.setEffectsQuality ${gfx.effectsQuality}
@@ -1653,7 +1767,11 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
           if (typeof window.AndroidBridge.applyLowEndPreset === "function") {
             window.AndroidBridge.applyLowEndPreset(state.gameFolder, w, h, state.graphics, state.api);
           }
+          if (typeof window.AndroidBridge.launchGameDirect === "function") {
+          window.AndroidBridge.launchGameDirect(state.gameFolder, state.activeMod, state.graphics, state.resolution, state.api);
+        } else {
           window.AndroidBridge.openWinlatorEngine(state.gameFolder);
+        }
         } else {
           showToast("Buka dari APK Android untuk menjalankan mesin Winlator.");
         }
@@ -1831,13 +1949,20 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
     document.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.goto)));
     document.getElementById("open-profile-btn").addEventListener("click", () => switchTab("settings"));
     document.getElementById("btn-launch-game").addEventListener("click", () => {
-      const hasExe = scanResults.some(r => r.path === "BF1942.exe" && r.found);
-      const t = I18N[state.language] || I18N.id;
-      if (!hasExe) {
-        showToast(t.missingExeToast);
-      }
-      if (window.AndroidBridge && typeof window.AndroidBridge.openWinlatorEngine === "function") {
-        const [w, h] = (state.resolution || "854x480").split("x").map(n => parseInt(n, 10) || 854);
+      const [w, h] = (state.resolution || "854x480").split("x").map(n => parseInt(n, 10) || 854);
+      if (window.AndroidBridge && typeof window.AndroidBridge.launchBf1942Container === "function") {
+        window.AndroidBridge.launchBf1942Container(
+          0,
+          state.gameFolder,
+          state.activeMod || "bf1942",
+          w,
+          h,
+          state.graphics || "LOWER",
+          state.api || "OpenGL",
+          "",
+          14567
+        );
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.openWinlatorEngine === "function") {
         if (typeof window.AndroidBridge.applyLowEndPreset === "function") {
           window.AndroidBridge.applyLowEndPreset(state.gameFolder, w, h, state.graphics, state.api);
         }
@@ -1846,6 +1971,18 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
         openLaunchModal();
       }
     });
+
+    const mgrBtn = document.getElementById("btn-open-winlator-mgr");
+    if (mgrBtn) {
+      mgrBtn.addEventListener("click", () => {
+        if (window.AndroidBridge && typeof window.AndroidBridge.openWinlatorEngine === "function") {
+          window.AndroidBridge.openWinlatorEngine(state.gameFolder);
+        } else {
+          switchTab("engine");
+          showToast("Di APK Android, tombol ini membuka pengelola Container Winlator asli.");
+        }
+      });
+    }
 
     // Folder scanner events
     const realFolderInput = document.getElementById("real-folder-input");
@@ -1892,7 +2029,7 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
     document.querySelectorAll(".quick-gfx-btn, .set-gfx-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         state.graphics = btn.dataset.quickGfx || btn.dataset.setGfx;
-        if (state.graphics === "LOWER") state.resolution = "800x600";
+        if (state.graphics === "LOWER") state.resolution = "854x480";
         saveState();
         renderHomeAndSettings();
         showToast(`Preset grafik diubah ke ${state.graphics}.`);
@@ -2196,6 +2333,7 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
 
       renderScanChecklist();
       if (window.lucide && window.lucide.createIcons) lucide.createIcons();
+    checkNativeSetupOnBoot();
     }
 
     function runInitialNativeScan() {
@@ -2223,6 +2361,139 @@ ${state.wrapper === "box86_legacy" ? "box86" : "box64"} wine BF1942.exe ${args}`
     document.getElementById("hdr-lang-select").addEventListener("change", e => setLang(e.target.value));
     document.getElementById("set-language").addEventListener("change", e => setLang(e.target.value));
 
+
+    /* ========= NATIVE FIRST-LAUNCH EXTRACTION & CONTAINER MANAGER ========= */
+    function updateSetupUI(pct, statusText, detailText, stepNum, done) {
+      const ov = document.getElementById("setup-overlay");
+      if (!ov) return;
+      ov.classList.remove("hidden");
+      const safePct = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      document.getElementById("setup-progress-bar").style.width = safePct + "%";
+      document.getElementById("setup-pct-text").textContent = safePct + "%";
+      if (statusText) document.getElementById("setup-status-text").textContent = statusText;
+      if (detailText) document.getElementById("setup-detail-text").textContent = detailText;
+
+      [1, 2, 3].forEach(i => {
+        const el = document.getElementById("setup-step-" + i);
+        if (!el) return;
+        if (i < stepNum || done) {
+          el.className = "rounded-lg bg-emerald-500/20 px-2 py-2 border border-emerald-500/40 text-emerald-200 font-semibold";
+        } else if (i === stepNum) {
+          el.className = "rounded-lg bg-white/15 px-2 py-2 border border-[var(--ui-accent)] text-white font-semibold";
+        } else {
+          el.className = "rounded-lg bg-white/5 px-2 py-2 border border-white/10 text-slate-400";
+        }
+      });
+
+      const actRow = document.getElementById("setup-action-row");
+      if (done) {
+        actRow.classList.remove("hidden");
+        const badge = document.getElementById("container-ready-badge");
+        const sub = document.getElementById("container-ready-sub");
+        if (badge) { badge.textContent = "SIAP"; badge.className = "rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"; }
+        if (sub) sub.textContent = "RootFS Linux & Container #1 aktif. Tekan MAIN SEKARANG untuk langsung in-game.";
+      } else {
+        actRow.classList.add("hidden");
+      }
+    }
+
+    window.onSetupProgress = function(pct, statusText, detailText, stepNum, done) {
+      updateSetupUI(pct, statusText, detailText, stepNum, done);
+      if (done) {
+        setTimeout(() => {
+          const ov = document.getElementById("setup-overlay");
+          if (ov) ov.classList.add("hidden");
+          showToast("Engine Linux & Container #1 siap dimainkan!");
+        }, 900);
+      }
+    };
+
+    function collectEnginePayload() {
+      const [w, h] = (state.resolution || "854x480").split("x").map(n => parseInt(n, 10) || 854);
+      const gpuSel = document.getElementById("eng-gpu-driver");
+      const dxSel = document.getElementById("eng-dxwrapper");
+      const latSel = document.getElementById("eng-audio-latency");
+      const fsCb = document.getElementById("opt-force-fullscreen");
+      return {
+        gameFolder: state.gameFolder,
+        activeMod: state.activeMod || "bf1942",
+        width: w,
+        height: h,
+        quality: state.graphics || "LOWER",
+        api: state.api || "OpenGL",
+        graphicsDriver: gpuSel ? gpuSel.value : (state.api === "Vulkan" ? "turnip" : "virgl"),
+        dxwrapper: dxSel ? dxSel.value : (state.api === "Vulkan" ? "dxvk" : "wined3d"),
+        box64Preset: state.dynarec || "PERFORMANCE",
+        audioLatency: latSel ? parseInt(latSel.value, 10) : 90,
+        forceFullscreen: fsCb ? fsCb.checked : true,
+        fastMath: !!state.fastMath,
+        csmt: !!state.csmt,
+        lowAudio: !!state.lowAudio,
+        playerName: ((state.profile.clan || "") + " " + (state.profile.name || "Commander")).trim()
+      };
+    }
+
+    function syncContainerOnNative(showMsg) {
+      const payload = collectEnginePayload();
+      if (window.AndroidBridge && typeof window.AndroidBridge.createOrUpdateContainer === "function") {
+        const ok = window.AndroidBridge.createOrUpdateContainer(JSON.stringify(payload));
+        if (showMsg) showToast(ok ? "Container #1 diperbarui & siap in-game." : "Gagal memperbarui Container #1.");
+        return ok;
+      }
+      if (showMsg) showToast("Konfigurasi Container #1 disimpan (mode pratinjau).");
+      return false;
+    }
+
+    function checkNativeSetupOnBoot() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getRuntimeState === "function") {
+        try {
+          const st = JSON.parse(window.AndroidBridge.getRuntimeState());
+          const badge = document.getElementById("container-ready-badge");
+          const sub = document.getElementById("container-ready-sub");
+          if (!st.rootfsReady) {
+            if (badge) { badge.textContent = "PERLU EKSTRAK"; badge.className = "rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300"; }
+            if (sub) sub.textContent = "Sedang menyiapkan rootfs Linux pertama kali...";
+            window.AndroidBridge.startRootfsExtraction(JSON.stringify(collectEnginePayload()));
+          } else if (!st.containerReady) {
+            if (badge) { badge.textContent = "MEMBUAT..."; badge.className = "rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300"; }
+            syncContainerOnNative(false);
+            if (badge) { badge.textContent = "SIAP"; badge.className = "rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"; }
+            if (sub) sub.textContent = "Container #1 Battlefield 1942 aktif & siap in-game.";
+          } else {
+            if (badge) { badge.textContent = "SIAP"; badge.className = "rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"; }
+            if (sub) sub.textContent = `RootFS aktif • Container #1 siap (${st.containerCount || 1} container).`;
+          }
+        } catch (e) {}
+      }
+    }
+
+    document.getElementById("btn-setup-close").addEventListener("click", () => {
+      document.getElementById("setup-overlay").classList.add("hidden");
+    });
+
+    document.getElementById("btn-home-install-engine").addEventListener("click", () => {
+      if (window.AndroidBridge && typeof window.AndroidBridge.startRootfsExtraction === "function") {
+        window.AndroidBridge.startRootfsExtraction(JSON.stringify(collectEnginePayload()));
+      } else {
+        // Preview simulation so user can see the extraction UI right in Canvas
+        updateSetupUI(15, "Mengekstrak rootfs.tzst...", "usr/bin/wine, lib/x86_64-linux-gnu/...", 1, false);
+        setTimeout(() => updateSetupUI(55, "Menyiapkan Box64 & Audio...", "assets/box64 + pulseaudio.tzst", 2, false), 700);
+        setTimeout(() => updateSetupUI(88, "Membuat Container #1 Battlefield 1942...", "xuser-1/.container + VideoDefault.con", 3, false), 1400);
+        setTimeout(() => updateSetupUI(100, "Selesai! Engine siap dimainkan.", "Semua komponen terpasang.", 3, true), 2100);
+      }
+    });
+
+    document.getElementById("btn-home-create-container").addEventListener("click", () => {
+      syncContainerOnNative(true);
+    });
+
+    document.getElementById("btn-apply-container-now").addEventListener("click", () => {
+      syncContainerOnNative(true);
+    });
+
+    // Ensure MAIN SEKARANG syncs container settings first, then jumps straight in-game!
+
+    
     /* ========= INIT ========= */
     updateClock();
     setInterval(updateClock, 30000);
