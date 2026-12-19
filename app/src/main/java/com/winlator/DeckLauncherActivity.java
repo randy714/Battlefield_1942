@@ -515,4 +515,105 @@ public class DeckLauncherActivity extends AppCompatActivity {
                 return false;
             }
         }
+                @JavascriptInterface
+        public boolean saveContainerSettings(String screenSize, String graphicsDriver, String dxWrapper, String audioLatency, String box64Preset, boolean loweredRam) {
+            try {
+                File containerFile = new File(getFilesDir(), "imagefs/home/xuser-1/.container");
+                if (!containerFile.getParentFile().exists()) containerFile.getParentFile().mkdirs();
+
+                JSONObject json;
+                if (containerFile.exists()) {
+                    byte[] bytes = Files.readAllBytes(containerFile.toPath());
+                    json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+                } else {
+                    json = new JSONObject();
+                    json.put("name", "BF1942");
+                }
+
+                String driveD = getDriveDRootPath();
+                String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
+
+                json.put("screenSize", screenSize);
+                json.put("graphicsDriver", graphicsDriver);
+                json.put("dxwrapper", dxWrapper);
+                json.put("box64Preset", box64Preset);
+                json.put("drives", "D:" + driveD + "E:" + downloads);
+                json.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
+
+                String mode = ("turnip".equalsIgnoreCase(graphicsDriver) || "dxvk".equalsIgnoreCase(dxWrapper)) ? "vulkan" : "opengl";
+                json.put("envVars", getRendererEnvVars(mode, audioLatency, loweredRam));
+
+                try (FileOutputStream fos = new FileOutputStream(containerFile)) {
+                    fos.write(json.toString(2).getBytes(StandardCharsets.UTF_8));
+                }
+                applyMasterServerPatch();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void openWinlatorEngine(String gameFolder) {
+            runOnUiThread(() -> {
+                try {
+                    applyMasterServerPatch();
+                    ensureDriveMappingToGameFolder();
+
+                    File targetDir = (gameFolder == null || gameFolder.trim().isEmpty())
+                        ? getLauncherGameFolder()
+                        : new File(gameFolder);
+                    if (!targetDir.exists()) {
+                        targetDir = getLauncherGameFolder();
+                    }
+                    ensureGameFolderStructure(targetDir);
+
+                    File exeFile = new File(targetDir, "BF1942.exe");
+                    if (!exeFile.exists()) {
+                        Toast.makeText(
+                            DeckLauncherActivity.this,
+                            "Salin file BF1942.exe ke folder: " + targetDir.getAbsolutePath(),
+                            Toast.LENGTH_LONG
+                        ).show();
+                        return;
+                    }
+
+                    String driveD = getDriveDRootPath();
+                    String absPath = targetDir.getAbsolutePath();
+                    String wineDir = absPath.startsWith(driveD)
+                        ? "D:" + absPath.substring(driveD.length()).replace("/", "\\\\")
+                        : "D:\\\\BF1942";
+
+                    File desktopDir = new File(getFilesDir(), "imagefs/home/xuser-1/Desktop");
+                    if (!desktopDir.exists()) desktopDir.mkdirs();
+
+                    File shortcut = new File(desktopDir, "Battlefield 1942.desktop");
+                    String content = "[Desktop Entry]\n"
+                        + "Name=Battlefield 1942\n"
+                        + "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"" + wineDir + "\\\\BF1942.exe\" +restart 1\n"
+                        + "Type=Application\n"
+                        + "StartupNotify=true\n"
+                        + "Path=" + wineDir + "\n"
+                        + "forceFullscreen=true\n";
+                    try (FileOutputStream fos = new FileOutputStream(shortcut)) {
+                        fos.write(content.getBytes(StandardCharsets.UTF_8));
+                    } catch (Exception ignored) {}
+
+                    Intent intent = new Intent(DeckLauncherActivity.this, XServerDisplayActivity.class);
+                    intent.putExtra("container_id", 1);
+                    intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
+                    Toast.makeText(DeckLauncherActivity.this, "Meluncurkan Battlefield 1942 Fullscreen...", Toast.LENGTH_SHORT).show();
+                    startActivity(intent);
+                } catch (Exception e) {
+                    Toast.makeText(
+                        DeckLauncherActivity.this,
+                        "Gagal membuka engine game: " + e.getMessage(),
+                        Toast.LENGTH_LONG
+                    ).show();
+                }
+            });
+        }
+    }
+}
+
         
