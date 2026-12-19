@@ -399,8 +399,11 @@ public class DeckLauncherActivity extends AppCompatActivity {
 
     private void notifyUI(String fn, int percent, String message) {
         String safe = message.replace("'", "\\'");
+        int stepNum = percent >= 95 ? 3 : (percent >= 85 ? 2 : 1);
+        boolean done = percent >= 100;
+        String detail = done ? "Semua komponen terpasang." : (percent >= 92 ? "Menyiapkan Container #1..." : "Mengekstrak RootFS & Wine...");
         runOnUiThread(() -> webView.evaluateJavascript(
-            "if (window." + fn + ") window." + fn + "(" + percent + ", '" + safe + "');",
+            "if (window." + fn + ") window." + fn + "(" + percent + ", '" + safe + "', '" + detail + "', " + stepNum + ", " + done + ");",
             null
         ));
     }
