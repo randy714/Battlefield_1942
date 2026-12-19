@@ -3,6 +3,7 @@ package com.winlator;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -34,19 +35,20 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * DeckLauncherActivity v11-FIXED
- * - Berbasis Java Reflection (BEBAS error compile: cannot find symbol ImageFsInstaller)
- * - Meminta izin All Files Access (Android 11+) & WRITE_EXTERNAL_STORAGE (Android 10-) di awal
- * - Otomatis membuat folder /storage/emulated/0/BF1942/ dan mapping drive D: Wine
- * - Mengatasi error "gagal menulis VideoDefault.con"
- * - Menambahkan try-catch & validasi lengkap saat meluncurkan XServerDisplayActivity
- *   (tidak lagi langsung keluar/crash tanpa pesan saat tombol Main ditekan)
- * - Mendukung OpenGL (VirGL + WineD3D), Vulkan (Turnip + DXVK), Lowerd-RAM, dan Server Fix OpenSpy/bflist
+ * DeckLauncherActivity v12-UNIVERSAL
+ * - Berlaku di SEMUA versi Android (Android 8, 9, 10, 11, 12, 13, 14, 15+)
+ * - TIDAK PERNAH macet di layar menunggu izin walaupun toggle MANAGE_EXTERNAL_STORAGE abu-abu/terkunci
+ * - Jika izin penuh aktif -> pakai /storage/emulated/0/BF1942/
+ * - Jika izin penuh terkunci/ditolak -> otomatis fallback ke Android/data/com.winlator/files/BF1942/
+ *   (selalu bisa baca/tulis penuh tanpa izin khusus di semua versi Android)
+ * - Tetap berbasis Java Reflection (BEBAS error compile: cannot find symbol ImageFsInstaller)
  */
 public class DeckLauncherActivity extends AppCompatActivity {
     private static final int REQ_STORAGE = 1001;
     private static final int REQ_MANAGE_STORAGE = 1002;
     private static final String DEFAULT_GAME_FOLDER_NAME = "BF1942";
+    private static final String PREFS_NAME = "bf1942_launcher_prefs";
+    private static final String KEY_ASKED_ALL_FILES = "asked_all_files";
 
     private WebView webView;
     private boolean extractionStarted = false;
@@ -98,7 +100,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
         );
     }
 
-    private boolean hasStoragePermission() {
+    private boolean hasFullStoragePermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return Environment.isExternalStorageManager();
         } else {
@@ -108,19 +110,31 @@ public class DeckLauncherActivity extends AppCompatActivity {
     }
 
     private void checkAndRequestStoragePermission() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (hasFullStoragePermission()) {
+            startLinuxSetupIfNeeded();
+            return;
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                Toast.makeText(this, "Izinkan 'All Files Access' agar launcher bisa membaca/menulis folder BF1942", Toast.LENGTH_LONG).show();
+            // Minta 1 kali saja di awal; jika kembali tetap ditolak/abu-abu, otomatis lanjut pakai folder aman aplikasi
+            if (!prefs.getBoolean(KEY_ASKED_ALL_FILES, false)) {
+                prefs.edit().putBoolean(KEY_ASKED_ALL_FILES, true).apply();
                 try {
                     Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
                     intent.setData(Uri.parse("package:" + getPackageName()));
                     startActivityForResult(intent, REQ_MANAGE_STORAGE);
+                    return;
                 } catch (Exception e) {
-                    Intent intent = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
-                    startActivityForResult(intent, REQ_MANAGE_STORAGE);
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                        startActivityForResult(intent, REQ_MANAGE_STORAGE);
+                        return;
+                    } catch (Exception ignored) {}
                 }
-                return;
             }
+            // Fallback langsung lanjut tanpa macet!
+            startLinuxSetupIfNeeded();
         } else {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -130,20 +144,23 @@ public class DeckLauncherActivity extends AppCompatActivity {
                 }, REQ_STORAGE);
                 return;
             }
+            startLinuxSetupIfNeeded();
         }
-        startLinuxSetupIfNeeded();
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_MANAGE_STORAGE) {
-            if (hasStoragePermission()) {
-                startLinuxSetupIfNeeded();
-            } else {
-                notifyUI("onSetupProgress", 0, "Izin penyimpanan diperlukan! Ketuk tombol Setup untuk mengizinkan.");
-                Toast.makeText(this, "Izin All Files Access belum diaktifkan.", Toast.LENGTH_LONG).show();
+            // Baik diizinkan maupun ditolak/abu-abu, tetap lanjut agar tidak pernah stuck!
+            if (!hasFullStoragePermission()) {
+                Toast.makeText(
+                    this,
+                    "Mode Universal aktif: folder game dipindah ke " + getLauncherGameFolder().getAbsolutePath(),
+                    Toast.LENGTH_LONG
+                ).show();
             }
+            startLinuxSetupIfNeeded();
         }
     }
 
@@ -151,19 +168,37 @@ public class DeckLauncherActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_STORAGE) {
-            if (hasStoragePermission()) {
-                startLinuxSetupIfNeeded();
-            } else {
-                notifyUI("onSetupProgress", 0, "Izin penyimpanan ditolak.");
-            }
+            startLinuxSetupIfNeeded();
         }
     }
 
     private File getLauncherGameFolder() {
-        File extRoot = Environment.getExternalStorageDirectory();
-        File gameDir = new File(extRoot, DEFAULT_GAME_FOLDER_NAME);
-        if (!gameDir.exists()) gameDir.mkdirs();
-        return gameDir;
+        if (hasFullStoragePermission()) {
+            File extRoot = Environment.getExternalStorageDirectory();
+            File gameDir = new File(extRoot, DEFAULT_GAME_FOLDER_NAME);
+            if (gameDir.exists() || gameDir.mkdirs()) {
+                return gameDir;
+            }
+        }
+        // Fallback universal: Android/data/com.winlator/files/BF1942/
+        // Selalu bisa dibaca & ditulis di Android 8 s.d. 15+ tanpa izin khusus!
+        File appExt = getExternalFilesDir(null);
+        if (appExt != null) {
+            File gameDir = new File(appExt, DEFAULT_GAME_FOLDER_NAME);
+            if (!gameDir.exists()) gameDir.mkdirs();
+            return gameDir;
+        }
+        File internal = new File(getFilesDir(), DEFAULT_GAME_FOLDER_NAME);
+        if (!internal.exists()) internal.mkdirs();
+        return internal;
+    }
+
+    private String getDriveDRootPath() {
+        if (hasFullStoragePermission()) {
+            return Environment.getExternalStorageDirectory().getAbsolutePath();
+        }
+        File appExt = getExternalFilesDir(null);
+        return appExt != null ? appExt.getAbsolutePath() : getFilesDir().getAbsolutePath();
     }
 
     private void ensureGameFolderStructure(File gameDir) {
@@ -201,7 +236,6 @@ public class DeckLauncherActivity extends AppCompatActivity {
             try {
                 notifyUI("onSetupProgress", 15, "Memeriksa & mengekstrak file Linux...");
                 if (!imagefs.exists()) {
-                    // Gunakan Java Reflection agar bebas error compile "cannot find symbol: ImageFsInstaller"
                     tryInstallImageFsByReflection();
                 }
                 notifyUI("onSetupProgress", 70, "Membuat Container #1 Battlefield 1942...");
@@ -209,7 +243,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
                 tryCreateContainer1ByReflection();
                 applyMasterServerPatch();
                 ensureDriveMappingToGameFolder();
-                notifyUI("onSetupProgress", 100, "Container #1 siap dimainkan!");
+                notifyUI("onSetupProgress", 100, "Container #1 siap! Folder: " + gameDir.getAbsolutePath());
             } catch (Exception e) {
                 notifyUI("onSetupProgress", 100, "Setup selesai (" + e.getMessage() + ")");
             }
@@ -251,7 +285,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
 
             boolean adreno = isAdreno();
             String renderer = adreno ? "vulkan" : "opengl";
-            String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+            String driveD = getDriveDRootPath();
             String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
 
             JSONObject data = new JSONObject();
@@ -263,16 +297,14 @@ public class DeckLauncherActivity extends AppCompatActivity {
             data.put("audioDriver", "pulseaudio");
             data.put("box64Preset", "PERFORMANCE");
             data.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
-            data.put("drives", "D:" + rootStorage + "E:" + downloads);
+            data.put("drives", "D:" + driveD + "E:" + downloads);
 
-            // Coba panggil createContainer(JSONObject) sinkron jika tersedia
             try {
                 Method createSync = cmClass.getMethod("createContainer", JSONObject.class);
                 createSync.invoke(cm, data);
                 return;
             } catch (NoSuchMethodException ignored) {}
 
-            // Fallback: simpan .container secara manual agar Container #1 tetap terdaftar
             File containerDir = new File(getFilesDir(), "imagefs/home/xuser-1");
             if (!containerDir.exists()) containerDir.mkdirs();
             File containerFile = new File(containerDir, ".container");
@@ -287,12 +319,12 @@ public class DeckLauncherActivity extends AppCompatActivity {
             File containerFile = new File(getFilesDir(), "imagefs/home/xuser-1/.container");
             if (!containerFile.exists()) return;
 
-            String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+            String driveD = getDriveDRootPath();
             String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
 
             byte[] bytes = Files.readAllBytes(containerFile.toPath());
             JSONObject json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
-            json.put("drives", "D:" + rootStorage + "E:" + downloads);
+            json.put("drives", "D:" + driveD + "E:" + downloads);
             json.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
 
             try (FileOutputStream fos = new FileOutputStream(containerFile)) {
@@ -394,10 +426,6 @@ public class DeckLauncherActivity extends AppCompatActivity {
         @JavascriptInterface
         public void startSetupNow() {
             runOnUiThread(() -> {
-                if (!hasStoragePermission()) {
-                    checkAndRequestStoragePermission();
-                    return;
-                }
                 extractionStarted = false;
                 startLinuxSetupIfNeeded();
             });
@@ -408,9 +436,10 @@ public class DeckLauncherActivity extends AppCompatActivity {
             File root = (folderPath == null || folderPath.trim().isEmpty())
                 ? getLauncherGameFolder()
                 : new File(folderPath);
-            if (hasStoragePermission()) {
-                ensureGameFolderStructure(root);
+            if (!root.canWrite()) {
+                root = getLauncherGameFolder();
             }
+            ensureGameFolderStructure(root);
 
             String[] req = {
                 "BF1942.exe",
@@ -436,20 +465,19 @@ public class DeckLauncherActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean applyLowEndPreset(String folderPath, int width, int height, String quality, String api) {
-            if (!hasStoragePermission()) {
-                runOnUiThread(() -> {
-                    Toast.makeText(DeckLauncherActivity.this, "Izinkan All Files Access terlebih dahulu!", Toast.LENGTH_LONG).show();
-                    checkAndRequestStoragePermission();
-                });
-                return false;
-            }
             try {
                 File root = (folderPath == null || folderPath.trim().isEmpty())
                     ? getLauncherGameFolder()
                     : new File(folderPath);
+                if (!root.exists() && !root.mkdirs()) {
+                    root = getLauncherGameFolder();
+                }
                 File settingsDir = new File(root, "Settings");
                 if (!settingsDir.exists() && !settingsDir.mkdirs()) {
-                    throw new Exception("Gagal membuat folder Settings");
+                    // Fallback otomatis ke folder aman aplikasi jika path eksternal terkunci
+                    root = getLauncherGameFolder();
+                    settingsDir = new File(root, "Settings");
+                    settingsDir.mkdirs();
                 }
 
                 int tex = 0, dist = 40, eff = 0, shd = 0, lm = 0, envMap = 0, detailTex = 0;
@@ -511,14 +539,14 @@ public class DeckLauncherActivity extends AppCompatActivity {
                     json.put("name", "BF1942");
                 }
 
-                String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+                String driveD = getDriveDRootPath();
                 String downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
 
                 json.put("screenSize", screenSize);
                 json.put("graphicsDriver", graphicsDriver);
                 json.put("dxwrapper", dxWrapper);
                 json.put("box64Preset", box64Preset);
-                json.put("drives", "D:" + rootStorage + "E:" + downloads);
+                json.put("drives", "D:" + driveD + "E:" + downloads);
                 json.put("wincomponents", "direct3d=1,directsound=1,directmusic=0,directshow=0,directplay=1,vcrun2010=0,wmdecoder=0");
 
                 String mode = ("turnip".equalsIgnoreCase(graphicsDriver) || "dxvk".equalsIgnoreCase(dxWrapper)) ? "vulkan" : "opengl";
@@ -537,12 +565,6 @@ public class DeckLauncherActivity extends AppCompatActivity {
         @JavascriptInterface
         public void openWinlatorEngine(String gameFolder) {
             runOnUiThread(() -> {
-                if (!hasStoragePermission()) {
-                    Toast.makeText(DeckLauncherActivity.this, "Izinkan All Files Access terlebih dahulu!", Toast.LENGTH_LONG).show();
-                    checkAndRequestStoragePermission();
-                    return;
-                }
-
                 try {
                     applyMasterServerPatch();
                     ensureDriveMappingToGameFolder();
@@ -550,22 +572,25 @@ public class DeckLauncherActivity extends AppCompatActivity {
                     File targetDir = (gameFolder == null || gameFolder.trim().isEmpty())
                         ? getLauncherGameFolder()
                         : new File(gameFolder);
+                    if (!targetDir.exists()) {
+                        targetDir = getLauncherGameFolder();
+                    }
                     ensureGameFolderStructure(targetDir);
 
                     File exeFile = new File(targetDir, "BF1942.exe");
                     if (!exeFile.exists()) {
                         Toast.makeText(
                             DeckLauncherActivity.this,
-                            "File BF1942.exe belum ada di: " + targetDir.getAbsolutePath(),
+                            "Salin file BF1942.exe ke folder: " + targetDir.getAbsolutePath(),
                             Toast.LENGTH_LONG
                         ).show();
                         return;
                     }
 
-                    String rootStorage = Environment.getExternalStorageDirectory().getAbsolutePath();
+                    String driveD = getDriveDRootPath();
                     String absPath = targetDir.getAbsolutePath();
-                    String wineDir = absPath.startsWith(rootStorage)
-                        ? "D:" + absPath.substring(rootStorage.length()).replace("/", "\\\\")
+                    String wineDir = absPath.startsWith(driveD)
+                        ? "D:" + absPath.substring(driveD.length()).replace("/", "\\\\")
                         : "D:\\\\BF1942";
 
                     File desktopDir = new File(getFilesDir(), "imagefs/home/xuser-1/Desktop");
@@ -588,7 +613,6 @@ public class DeckLauncherActivity extends AppCompatActivity {
                     intent.putExtra("shortcut_path", shortcut.getAbsolutePath());
                     Toast.makeText(DeckLauncherActivity.this, "Meluncurkan Battlefield 1942 Fullscreen...", Toast.LENGTH_SHORT).show();
                     startActivity(intent);
-                    // Jangan panggil finish() dulu di sini agar tidak langsung keluar ke Home bila XServer gagal memuat
                 } catch (Exception e) {
                     Toast.makeText(
                         DeckLauncherActivity.this,
