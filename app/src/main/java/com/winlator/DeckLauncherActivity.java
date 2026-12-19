@@ -234,7 +234,7 @@ public class DeckLauncherActivity extends AppCompatActivity {
             if (!rootDir.exists()) rootDir.mkdirs();
 
             notifyUI("onSetupProgress", 10, "Mengekstrak rootfs.tzst...");
-            final long contentLength = TarCompressorUtils.getContentLength(this, RootFSInstaller.FILENAME);
+            final long contentLength = TarCompressorUtils.getContentLength(TarCompressorUtils.Type.ZSTD, this, RootFSInstaller.FILENAME, rootDir);
             final AtomicLong totalSizeRef = new AtomicLong();
 
             boolean success = TarCompressorUtils.extract(
