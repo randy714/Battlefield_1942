@@ -31,5 +31,3 @@ jobs:
         with:
           name: BF1942-Winlator-Deck-APK
           path: app/build/outputs/apk/debug/*.apk
-          
-          
