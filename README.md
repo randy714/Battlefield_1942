@@ -198,17 +198,6 @@ game.setConnectionType 4
 
 ---
 
-## Building the APK
-
-This repository uses **GitHub Actions** (`.github/workflows/build-apk.yml`) to build the debug APK automatically on every push to `main` or `master` (or manually via `workflow_dispatch`).
-
-1. Open the **Actions** tab on GitHub.
-2. Select **Build BF1942 Winlator APK**.
-3. Wait for the `build` job to finish (green checkmark).
-4. Download the compiled APK from the **Artifacts** section (`BF1942-Winlator-Deck-APK`).
-
----
-
 ## Troubleshooting
 
 - **Game executable not found:** Verify that `BF1942.exe` is placed directly inside `/storage/emulated/0/BF1942/` (not inside an extra nested subfolder).
