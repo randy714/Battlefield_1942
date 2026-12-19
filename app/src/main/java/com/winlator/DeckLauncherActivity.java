@@ -482,4 +482,37 @@ public class DeckLauncherActivity extends AppCompatActivity {
                 String videoCon = "rem === BF1942 Deck Config: Native Res + Low Graphics + Lowerd-RAM (" + quality + " / " + api + ") ===\n"
                     + "renderer.setFullScreen 1\n"
                     + "renderer.globalLodRadius 0.65\n"
-                    + "renderer.se
+                    + "renderer.setGameDisplayMode " + width + " " + height + " 16 0\n"
+                    + "renderer.setTextureQuality " + tex + "\n"
+                    + "renderer.setViewDistance " + dist + "\n"
+                    + "renderer.setEffectsQuality " + eff + "\n"
+                    + "renderer.setShadows " + shd + "\n"
+                    + "renderer.setLightMaps " + lm + "\n"
+                    + "renderer.setEnvironmentMapping " + envMap + "\n"
+                    + "renderer.setDetailTexture " + detailTex + "\n"
+                    + "renderer.setMipMapBias 2\n"
+                    + "renderer.setAllowAllRefreshRates 1\n";
+
+                try (FileOutputStream fos = new FileOutputStream(new File(settingsDir, "VideoDefault.con"))) {
+                    fos.write(videoCon.getBytes(StandardCharsets.UTF_8));
+                }
+
+                File netCon = new File(settingsDir, "Network.con");
+                if (!netCon.exists()) {
+                    String netCfg = "game.setServerPort 14567\n"
+                        + "game.setConnectionType 4\n";
+                    try (FileOutputStream fos = new FileOutputStream(netCon)) {
+                        fos.write(netCfg.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(
+                    DeckLauncherActivity.this,
+                    "Gagal menulis VideoDefault.con: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+                ).show());
+                return false;
+            }
+        }
+        
